@@ -317,6 +317,9 @@ const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&
 const TYPES=['Flatwork','Jumping','Lesson','Hack','Trail','Lunge','Groundwork','Show','Other'];
 const FEELS=['Tough','Meh','Okay','Good','Great'];
 const MAX=32*1024*1024;
+/* outside Claude (e.g. GitHub Pages) there is no storage, so send visitors to the working journal */
+const IN_CLAUDE=!!window.claude?.use;
+const JOURNAL='https://claude.ai/artifact/MMxxXwbr9AsEDAnREGp9FV';
 const MON=['January','February','March','April','May','June','July','August','September','October','November','December'];
 const WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
 
@@ -372,6 +375,7 @@ const emptyArt=`<svg viewBox="0 0 120 80" aria-hidden="true"><path d="M20 70 C20
 function renderList(){
   const box=$('list');
   if(!loaded){box.innerHTML=`<p class="empty" id="loadMsg">Opening your journal…</p>`;return}
+  if(!db&&!IN_CLAUDE){box.innerHTML=`<div class="empty">${emptyArt}<b>Your journal lives on Claude</b>Rides, photos and videos are saved at the Tillifur journal link.<div style="margin-top:16px"><a class="btn primary" href="${JOURNAL}" style="display:inline-flex;align-items:center;text-decoration:none">Open the journal</a></div></div>`;return}
   if(!db){box.innerHTML=`<div class="empty">${emptyArt}<b>Sign in to see the journal</b>Open Tillifur while signed in to Claude to see and save rides.</div>`;return}
   const list=sorted().filter(matches);
   if(!rides.size){box.innerHTML=`<div class="empty">${emptyArt}<b>No rides yet</b>Tap <strong>Log a ride</strong> after your next ride to save your notes, photos and videos.</div>`;return}
@@ -452,7 +456,7 @@ function openForm(id){
   $('sheet').showModal();
 }
 function closeForm(){$('sheet').close()}
-$('logBtn').addEventListener('click',()=>openForm(null));
+$('logBtn').addEventListener('click',()=>{if(!db&&!IN_CLAUDE){location.href=JOURNAL;return}openForm(null)});
 $('sheetClose').addEventListener('click',closeForm);
 $('cancelBtn').addEventListener('click',closeForm);
 
