@@ -11,7 +11,7 @@ A horseback riding journal built for iPhone. Log each ride (date, horse, type of
 
 Declared capabilities: `{"db": {"rules": [{"path": "", "read": "view", "write": "admin"}]}, "assets": {}}`. That means only the owner and Editors can save rides or upload, and anyone the page is shared with can read it.
 
-If you open the file on its own (from disk or GitHub Pages), it shows the layout but can't load or save rides.
+Opened anywhere else, such as GitHub Pages, the page can't load or save rides. It shows the Tillifur banner with an **Open the journal** button, and **Log a ride** goes to the same place: the working journal at https://claude.ai/artifact/MMxxXwbr9AsEDAnREGp9FV.
 
 ## Limits
 
