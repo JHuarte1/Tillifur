@@ -1,0 +1,820 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>Tillifur</title>
+<meta name="claude:search" content="Tillifur is a horseback riding journal for logging each ride with the date, horse, type of session, how it felt and written notes. Riders attach as many photos and videos as they like to every ride, then browse past rides by month, search notes, filter by horse, or scroll a gallery of every clip. The top banner shows an illustrated golden-hour arena with a horse and rider, or a photo of the rider's own horse, and the page is built for iPhone. Also known as a ride log, equestrian diary or training journal.">
+<meta name="apple-mobile-web-app-title" content="Tillifur">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;
+--bg:light-dark(#ffffff,#15100c);--ink:light-dark(#24170f,#f6eee6);--muted:light-dark(#6e5a4b,#b9a594);
+--line:light-dark(#ece2d9,#33251c);--card:light-dark(#f6f1ec,#221913);--field:light-dark(#ffffff,#1a120d);
+--brown:light-dark(#6b3a1f,#2b1910);--blue:light-dark(#1f4fd6,#86a6ff);--onblue:light-dark(#fff,#0d1530);
+--sky1:light-dark(#f8cd85,#22182f);--sky2:light-dark(#e58a52,#4b2c3b);--sun:light-dark(#fff3cf,#f1e4c4);
+--hill:light-dark(#c86d42,#2e1d27);--hill2:light-dark(#a9532f,#24161d);--sand:light-dark(#ecc999,#3a2a1f);--sand2:light-dark(#dfb47f,#2f2118);
+--rail:light-dark(#fff8ee,#76604f);--sil:light-dark(#3a2012,#0f0906);--heroInk:light-dark(#2a150a,#fbefe2);
+--danger:light-dark(#b3261e,#ff8a80)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+html{-webkit-text-size-adjust:100%}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.55 Figtree,system-ui,-apple-system,sans-serif;overflow-x:clip;padding-bottom:calc(84px + env(safe-area-inset-bottom,0px))}
+button,input,textarea,select{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.wrap{max-width:1000px;margin:0 auto;padding-left:max(16px,env(safe-area-inset-left,0px));padding-right:max(16px,env(safe-area-inset-right,0px))}
+.scroll{overflow-x:auto;scrollbar-width:none}.scroll::-webkit-scrollbar{display:none}
+
+/* hero */
+.hero{position:relative;height:clamp(340px,56vh,500px);overflow:hidden;background:var(--sky2);display:flex;flex-direction:column;justify-content:space-between;color:#fff}
+.hero>svg,.hero .bgp{position:absolute;inset:0;width:100%;height:100%;display:block}
+.hero .bgp{object-fit:cover}
+.hero::before,.hero::after{content:"";position:absolute;left:0;right:0;pointer-events:none}
+.hero::after{bottom:0;height:46%;background:linear-gradient(transparent,rgba(18,10,6,.72))}
+.hero.photo::before{top:0;height:42%;background:linear-gradient(rgba(18,10,6,.55),transparent)}
+.hero .top{position:relative;z-index:1;width:100%;padding-top:calc(22px + env(safe-area-inset-top,0px));display:flex;justify-content:space-between;align-items:flex-start;gap:12px}
+h1{font:400 clamp(44px,11vw,68px)/1.05 "DM Serif Display",Georgia,serif;margin:0;color:var(--heroInk);letter-spacing:.5px}
+.hero.photo h1{color:#fff}
+.hbtn{flex:none;height:44px;padding:0 14px;border-radius:999px;border:0;background:rgba(18,10,6,.45);color:#fff;font-weight:600;font-size:14px;display:flex;align-items:center;gap:6px}
+.stats{position:relative;z-index:1;width:100%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:8px;padding-bottom:18px}
+.stat b{display:block;font:400 32px/1.05 "DM Serif Display",Georgia,serif}
+.stat span{font-size:13px;opacity:.9;line-height:1.3;display:block}
+
+/* toolbar */
+.bar{padding-block:20px 4px;display:grid;gap:12px}
+.search{display:flex;gap:8px}
+.search input{flex:1;height:48px;border:0;border-radius:14px;padding:0 16px;background:var(--card);font-size:16px}
+.chips{display:flex;gap:8px;padding-bottom:2px}
+.chip{flex:none;height:38px;padding:0 15px;border-radius:999px;border:0;background:var(--card);font-weight:600;font-size:14px;white-space:nowrap}
+.chip[aria-pressed=true]{background:var(--ink);color:var(--bg)}
+h2{font:700 17px/1.2 Figtree,system-ui,sans-serif;margin:28px 0 10px}
+h2 small{font-weight:500;font-size:14px;color:var(--muted);margin-left:8px}
+.note{color:var(--muted);font-size:14px}
+
+/* ride cards */
+.ride{display:grid;grid-template-columns:52px minmax(0,1fr);gap:14px;width:100%;text-align:left;background:var(--card);border:0;border-radius:18px;padding:16px;margin-bottom:10px}
+.day{text-align:center;padding-top:2px}
+.day b{display:block;font:400 32px/1 "DM Serif Display",Georgia,serif}
+.day span{font-size:13px;color:var(--muted);font-weight:600}
+.bgprev{position:relative;aspect-ratio:16/10;border-radius:16px;overflow:hidden;background:var(--card);display:grid;place-items:center;color:var(--muted);font-size:14px;text-align:center;padding:0}
+.bgprev img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.status{font-size:14px;color:var(--muted);margin:10px 0 0}
+.meta{font-size:14px;color:var(--muted);font-weight:600}
+.meta i{font-style:normal;color:var(--blue)}
+.ride h3{margin:2px 0 4px;font-size:17px;line-height:1.3}
+.ride p{margin:0;color:var(--muted);font-size:15px;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.strip{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:6px;margin-top:10px;max-width:360px}
+.th{position:relative;aspect-ratio:1;border-radius:10px;overflow:hidden;background:var(--line)}
+.th img,.th video{width:100%;height:100%;object-fit:cover;display:block}
+.th .play{position:absolute;inset:auto auto 6px 6px;width:24px;height:24px;border-radius:50%;background:rgba(0,0,0,.55);display:grid;place-items:center}
+.th .more{position:absolute;inset:0;display:grid;place-items:center;background:rgba(20,12,8,.55);color:#fff;font-weight:700;font-size:18px}
+.empty{text-align:center;padding:40px 10px;color:var(--muted)}
+.empty svg{width:120px;height:auto;margin-bottom:8px}
+.empty b{display:block;color:var(--ink);font-size:19px;margin-bottom:4px}
+
+/* media grid */
+.grid{display:grid;grid-template-columns:repeat(auto-fill,minmax(110px,1fr));gap:6px}
+.grid button{padding:0;border:0;background:none}
+
+/* nav */
+nav.tabs{position:fixed;left:0;right:0;bottom:0;z-index:5;background:var(--bg);border-top:1px solid var(--line);padding-bottom:env(safe-area-inset-bottom,0px)}
+nav.tabs .wrap{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;height:68px}
+nav.tabs a{display:flex;flex-direction:column;align-items:center;gap:2px;color:var(--muted);text-decoration:none;font-size:13px;font-weight:600;padding:6px}
+nav.tabs a[aria-current=page]{color:var(--ink)}
+nav.tabs svg{width:24px;height:24px}
+.log{height:52px;padding:0 22px;border-radius:999px;border:0;background:var(--blue);color:var(--onblue);font-weight:700;font-size:16px;display:flex;align-items:center;gap:8px;box-shadow:0 4px 14px rgba(31,79,214,.3)}
+
+/* buttons */
+.btn{min-height:46px;padding:0 18px;border-radius:12px;border:1.5px solid var(--line);background:var(--bg);font-weight:600}
+.btn.primary{background:var(--blue);color:var(--onblue);border-color:var(--blue)}
+.btn.danger{color:var(--danger)}
+.btn:disabled{opacity:.5}
+.row{display:flex;flex-wrap:wrap;gap:10px}
+
+/* dialogs */
+dialog{border:0;padding:0;background:var(--bg);color:var(--ink);max-width:none;max-height:none}
+dialog::backdrop{background:rgba(15,9,5,.55)}
+.sheet{width:min(640px,100%);height:auto;max-height:94dvh;margin:auto auto 0;border-radius:22px 22px 0 0;overflow:auto;overscroll-behavior:contain}
+@media(min-width:700px){.sheet{margin:auto;border-radius:22px;max-height:88dvh}}
+.sheet header{position:sticky;top:0;z-index:2;background:var(--bg);display:flex;align-items:center;justify-content:space-between;gap:10px;padding:14px 16px;border-bottom:1px solid var(--line)}
+.sheet header h2{margin:0;font-size:24px}
+.sheet .body{padding:16px 16px calc(24px + env(safe-area-inset-bottom,0px))}
+.x{width:44px;height:44px;border-radius:50%;border:0;background:var(--card);font-size:22px;line-height:1}
+label,.lab{display:block;font-weight:600;font-size:15px;margin:16px 0 6px}
+.f{width:100%;min-height:46px;border:1.5px solid var(--line);border-radius:12px;padding:10px 12px;background:var(--field);font-size:16px}
+textarea.f{min-height:110px;resize:vertical}
+.two{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:12px}
+.two label{margin-top:16px}
+.pick{display:flex;flex-wrap:wrap;gap:8px}
+.pick input{position:absolute;opacity:0;pointer-events:none}
+.pick label{margin:0;display:inline-flex;align-items:center;height:40px;padding:0 14px;border-radius:999px;border:1.5px solid var(--line);font-size:14px;cursor:pointer}
+.pick input:checked+label{background:var(--ink);color:var(--bg);border-color:var(--ink)}
+.pick input:focus-visible+label{outline:3px solid var(--blue);outline-offset:2px}
+.drop{display:flex;align-items:center;justify-content:center;gap:10px;min-height:64px;border:2px dashed var(--line);border-radius:14px;font-weight:600;color:var(--blue);cursor:pointer;margin:0}
+.files{list-style:none;padding:0;margin:10px 0 0;display:grid;gap:6px;font-size:14px}
+.files li{display:flex;justify-content:space-between;gap:10px;background:var(--card);border-radius:10px;padding:8px 12px}
+.files li span:last-child{color:var(--muted);flex:none}
+.err{color:var(--danger);font-weight:600;font-size:14px;margin:10px 0 0}
+.actions{display:flex;gap:10px;margin-top:22px}
+.actions .btn{flex:1}
+
+/* detail */
+.dl{display:flex;flex-wrap:wrap;gap:8px;margin:2px 0 14px}
+.pill{background:var(--card);border:1px solid var(--line);border-radius:999px;padding:4px 12px;font-size:14px;font-weight:600}
+.pill.feel{background:var(--blue);color:var(--onblue);border-color:var(--blue)}
+.detail h3{font:400 28px/1.1 "DM Serif Display",Georgia,serif;margin:4px 0 10px}
+.detail .txt{white-space:pre-wrap;margin:0 0 6px}
+.detail .lab{color:var(--muted);font-size:14px;margin-top:18px}
+.mgrid{display:grid;grid-template-columns:repeat(auto-fill,minmax(100px,1fr));gap:6px;margin-top:8px}
+.mgrid .cell{position:relative}
+.mgrid .cell>button:first-child{padding:0;border:0;background:none;width:100%;display:block}
+.rm{position:absolute;top:4px;right:4px;width:34px;height:34px;border-radius:50%;border:0;background:rgba(0,0,0,.65);color:#fff;font-size:18px}
+
+/* viewer */
+#viewer{width:100%;height:100%;background:#000;color:#fff}
+#viewer::backdrop{background:#000}
+.vtrack{display:flex;height:100%;overflow-x:auto;scroll-snap-type:x mandatory;scrollbar-width:none}
+.vtrack::-webkit-scrollbar{display:none}
+.slide{flex:0 0 100%;min-width:0;height:100%;scroll-snap-align:center;display:grid;place-items:center;padding:calc(64px + env(safe-area-inset-top,0px)) 0 calc(86px + env(safe-area-inset-bottom,0px))}
+.slide img,.slide video{max-width:100%;max-height:100%;display:block}
+.vtop,.vbot{position:fixed;left:0;right:0;display:flex;align-items:center;justify-content:space-between;gap:10px;padding:10px 12px}
+.vtop{top:0;padding-top:calc(10px + env(safe-area-inset-top,0px));background:linear-gradient(rgba(0,0,0,.7),transparent)}
+.vbot{bottom:0;padding-bottom:calc(10px + env(safe-area-inset-bottom,0px));background:linear-gradient(transparent,rgba(0,0,0,.7))}
+.vbtn{min-width:46px;height:46px;border-radius:999px;border:0;background:rgba(255,255,255,.16);color:#fff;font-weight:600;padding:0 14px;font-size:16px}
+.vcap{font-size:14px;text-align:center;flex:1}
+
+/* tray */
+#tray{position:fixed;left:0;right:0;bottom:calc(76px + env(safe-area-inset-bottom,0px));z-index:6;pointer-events:none}
+#tray .box{pointer-events:auto;background:var(--ink);color:var(--bg);border-radius:14px;padding:12px 14px;box-shadow:0 8px 24px rgba(0,0,0,.25);font-size:14px}
+#tray .bar2{height:6px;border-radius:3px;background:rgba(127,127,127,.35);margin-top:8px;overflow:hidden}
+#tray .bar2 div{height:100%;background:var(--blue);width:0}
+#tray .bad{color:#ff9d94;margin-top:6px}
+#tray button{background:none;border:0;color:inherit;text-decoration:underline;padding:6px 0 0;font-weight:600}
+.toast{position:fixed;left:50%;top:calc(16px + env(safe-area-inset-top,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;z-index:10;font-weight:600;font-size:15px;max-width:90vw}
+footer{padding:30px 0 10px;color:var(--muted);font-size:13px}
+[hidden]{display:none!important}
+@media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<header class="hero" id="top">
+<svg viewBox="0 0 800 460" preserveAspectRatio="xMaxYMax slice" aria-hidden="true">
+<defs>
+<linearGradient id="sky" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--sky1)"/><stop offset="1" style="stop-color:var(--sky2)"/></linearGradient>
+<linearGradient id="sand" x1="0" y1="0" x2="0" y2="1"><stop offset="0" style="stop-color:var(--sand)"/><stop offset="1" style="stop-color:var(--sand2)"/></linearGradient>
+</defs>
+<rect width="800" height="460" fill="url(#sky)"/>
+<circle cx="610" cy="250" r="64" style="fill:var(--sun)" opacity=".9"/>
+<path d="M0 300 C120 250 220 270 330 240 C450 205 560 262 680 236 C740 224 780 232 800 238 V340 H0Z" style="fill:var(--hill)" opacity=".75"/>
+<path d="M0 318 C140 290 260 300 380 284 C520 266 640 298 800 280 V350 H0Z" style="fill:var(--hill2)" opacity=".8"/>
+<rect y="336" width="800" height="124" fill="url(#sand)"/>
+<g style="stroke:var(--rail)" stroke-width="6" stroke-linecap="round" opacity=".9">
+<path d="M-10 316 H810 M-10 340 H810" stroke-width="5"/>
+<path d="M30 300 V352 M130 300 V352 M230 300 V352 M330 300 V352 M430 300 V352 M530 300 V352 M630 300 V352 M730 300 V352"/>
+</g>
+<ellipse cx="560" cy="430" rx="150" ry="12" style="fill:var(--sil)" opacity=".22"/>
+<g transform="translate(370 168) scale(1.05)" style="fill:var(--sil);stroke:var(--sil)" stroke-linecap="round" stroke-linejoin="round">
+<path d="M118 160 C92 166 80 196 90 236 C98 206 106 190 124 178Z" stroke-width="3"/>
+<ellipse cx="200" cy="170" rx="86" ry="38" stroke="none"/>
+<path d="M248 150 C266 124 282 100 298 84 L328 98 C314 120 302 150 290 186 L246 190Z" stroke-width="2"/>
+<path d="M294 82 C300 70 316 66 326 74 L356 104 C362 112 356 122 346 119 L320 106Z" stroke-width="2"/>
+<path d="M303 76 L307 56 L316 74Z" stroke-width="3"/>
+<g fill="none" stroke-width="13">
+<path d="M262 192 L278 232 L290 268"/><path d="M246 196 L236 232 L222 262"/>
+<path d="M140 186 L122 226 L130 266"/><path d="M164 194 L180 230 L170 266"/>
+</g>
+<g fill="none">
+<path d="M204 136 L232 166" stroke-width="15"/><path d="M232 166 L222 198" stroke-width="11"/>
+<path d="M200 138 L212 92" stroke-width="19"/><path d="M211 100 L240 120 L268 118" stroke-width="8"/>
+</g>
+<circle cx="217" cy="74" r="12" stroke="none"/>
+<path d="M203 72 C203 56 231 56 231 72 L236 74 L203 74Z" stroke-width="2"/>
+<path d="M268 118 L300 96" fill="none" stroke-width="2" style="stroke:var(--rail)" opacity=".8"/>
+</g>
+</svg>
+<img class="bgp" id="heroImg" alt="" hidden>
+<div class="wrap top">
+<h1>Tillifur</h1>
+<button class="hbtn" type="button" id="bgBtn" hidden><svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="m21 16-5-5-9 8"/></svg>Background</button>
+</div>
+<div class="wrap stats" aria-label="Riding totals">
+<div class="stat"><b id="s-month">0</b><span>rides this month</span></div>
+<div class="stat"><b id="s-hours">0</b><span>hours riding</span></div>
+<div class="stat"><b id="s-videos">0</b><span>videos</span></div>
+<div class="stat"><b id="s-photos">0</b><span>photos</span></div>
+</div>
+</header>
+
+<main class="wrap">
+<div class="bar">
+<div class="search"><input id="q" type="search" placeholder="Search notes, horses, lessons" aria-label="Search rides" autocomplete="off"></div>
+<div class="chips scroll" id="horseChips" aria-label="Filter by horse"></div>
+</div>
+
+<section id="v-journal">
+<div id="list"></div>
+</section>
+
+<section id="v-media" hidden>
+<div class="chips" id="mediaChips" style="margin-top:8px">
+<button class="chip" data-m="all" aria-pressed="true">All</button>
+<button class="chip" data-m="video" aria-pressed="false">Videos</button>
+<button class="chip" data-m="photo" aria-pressed="false">Photos</button>
+</div>
+<div id="mgrid"></div>
+</section>
+
+<footer id="foot"></footer>
+</main>
+
+<nav class="tabs" aria-label="Sections">
+<div class="wrap">
+<a href="#journal" id="tab-journal" aria-current="page"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 4h11a3 3 0 0 1 3 3v13H8a3 3 0 0 1-3-3z"/><path d="M5 17a3 3 0 0 1 3-3h11"/></svg>Journal</a>
+<button class="log" id="logBtn" type="button"><svg viewBox="0 0 24 24" width="20" height="20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"><path d="M12 5v14M5 12h14"/></svg>Log a ride</button>
+<a href="#media" id="tab-media"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="m10 9 5 3-5 3z"/></svg>Media</a>
+</div>
+</nav>
+
+<div id="tray" hidden><div class="wrap"><div class="box" id="trayBox"></div></div></div>
+
+<!-- ride form -->
+<dialog id="sheet" class="sheet" aria-labelledby="sheetTitle">
+<header><h2 id="sheetTitle">Log a ride</h2><button class="x" type="button" id="sheetClose" aria-label="Close">×</button></header>
+<form id="form" class="body" novalidate>
+<div class="two">
+<div><label for="f-date">Date</label><input class="f" id="f-date" type="date" required></div>
+<div><label for="f-dur">Minutes</label><input class="f" id="f-dur" type="number" inputmode="numeric" min="0" max="600" placeholder="45"></div>
+</div>
+<label for="f-horse">Horse</label>
+<input class="f" id="f-horse" list="horses" autocomplete="off" placeholder="Horse's name">
+<datalist id="horses"></datalist>
+<span class="lab" id="typeLab">Type of ride</span>
+<div class="pick" id="typePick" role="radiogroup" aria-labelledby="typeLab"></div>
+<span class="lab" id="feelLab">How did it feel?</span>
+<div class="pick" id="feelPick" role="radiogroup" aria-labelledby="feelLab"></div>
+<label for="f-title">Headline</label>
+<input class="f" id="f-title" maxlength="140" placeholder="First clean flying change">
+<label for="f-notes">Notes</label>
+<textarea class="f" id="f-notes" placeholder="What you worked on, what your trainer said, how your horse went"></textarea>
+<label for="f-next">Work on next time</label>
+<textarea class="f" id="f-next" style="min-height:80px" placeholder="Heels down in the canter, softer hands over fences"></textarea>
+<div id="formMedia">
+<span class="lab">Photos and videos</span>
+<label class="drop" for="f-files"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg>Add from your camera roll</label>
+<input id="f-files" type="file" accept="image/*,video/*" multiple hidden>
+<ul class="files" id="fileList"></ul>
+</div>
+<p class="err" id="formErr" hidden></p>
+<div class="actions"><button class="btn" type="button" id="cancelBtn">Cancel</button><button class="btn primary" type="submit" id="saveBtn">Save ride</button></div>
+</form>
+</dialog>
+
+<!-- ride detail -->
+<dialog id="detail" class="sheet" aria-labelledby="dTitle">
+<header><h2 id="dTitle">Ride</h2><button class="x" type="button" id="detailClose" aria-label="Close">×</button></header>
+<div class="body detail" id="dBody"></div>
+</dialog>
+
+<!-- background photo -->
+<dialog id="bgSheet" class="sheet" aria-labelledby="bgTitle">
+<header><h2 id="bgTitle">Background photo</h2><button class="x" type="button" id="bgClose" aria-label="Close">×</button></header>
+<div class="body">
+<div class="bgprev" id="bgPrev"></div>
+<label class="drop" for="bg-file" style="margin-top:14px"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg>Choose a photo of your horse</label>
+<input id="bg-file" type="file" accept="image/*" hidden>
+<p class="status" id="bgStatus" hidden></p>
+<span class="lab" id="bgPosLab">Show which part of the photo</span>
+<div class="pick" id="bgPos" role="radiogroup" aria-labelledby="bgPosLab">
+<input type="radio" name="bgpos" id="p-top" value="top"><label for="p-top">Top</label>
+<input type="radio" name="bgpos" id="p-center" value="center" checked><label for="p-center">Middle</label>
+<input type="radio" name="bgpos" id="p-bottom" value="bottom"><label for="p-bottom">Bottom</label>
+</div>
+<div class="actions"><button class="btn" type="button" id="bgReset">Use the drawing</button><button class="btn primary" type="button" id="bgDone">Done</button></div>
+</div>
+</dialog>
+
+<!-- confirm -->
+<dialog id="confirm" class="sheet" aria-labelledby="cTitle">
+<div class="body"><h2 id="cTitle" style="margin-top:6px"></h2><p id="cText"></p>
+<div class="actions"><button class="btn" type="button" id="cNo">Keep it</button><button class="btn primary" type="button" id="cYes" style="background:var(--danger);border-color:var(--danger);color:#fff">Delete</button></div></div>
+</dialog>
+
+<!-- media viewer -->
+<dialog id="viewer" aria-label="Photo and video viewer">
+<div class="vtop"><button class="vbtn" type="button" id="vClose">Done</button><span class="vcap" id="vCount"></span><button class="vbtn" type="button" id="vRide">Open ride</button></div>
+<div class="vtrack" id="vTrack"></div>
+<div class="vbot"><button class="vbtn" type="button" id="vPrev" aria-label="Previous">‹</button><span class="vcap" id="vCap"></span><button class="vbtn" type="button" id="vNext" aria-label="Next">›</button></div>
+</dialog>
+
+<script>
+{
+const $=id=>document.getElementById(id);
+const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+const TYPES=['Flatwork','Jumping','Lesson','Hack','Trail','Lunge','Groundwork','Show','Other'];
+const FEELS=['Tough','Meh','Okay','Good','Great'];
+const MAX=32*1024*1024;
+const MON=['January','February','March','April','May','June','July','August','September','October','November','December'];
+const WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+
+let db=null, assets=null, rides=new Map(), loaded=false, view='journal', horseFilter='', mediaFilter='all', canWrite=true;
+let editId=null, detailId=null, manage=false, pendingFiles=[], detailFiles=[];
+
+const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
+const parseD=s=>{const [y,m,d]=(s||today()).split('-').map(Number);return new Date(y,(m||1)-1,d||1)};
+const longD=s=>{const d=parseD(s);return WD[d.getDay()]+', '+MON[d.getMonth()]+' '+d.getDate()+', '+d.getFullYear()};
+const mb=n=>n>=1e9?(n/1e9).toFixed(1)+' GB':n>=1e6?(n/1e6).toFixed(n>=1e8?0:1)+' MB':Math.max(1,Math.round(n/1e3))+' KB';
+const newId=()=>'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
+const src=id=>'/_blob/'+encodeURIComponent(id);
+const toast=t=>{const e=document.createElement('div');e.className='toast';e.textContent=t;document.body.append(e);setTimeout(()=>e.remove(),3200)};
+
+/* pickers */
+$('typePick').innerHTML=TYPES.map((t,i)=>`<input type="radio" name="type" id="t-${i}" value="${t}"><label for="t-${i}">${t}</label>`).join('');
+$('feelPick').innerHTML=FEELS.map((t,i)=>`<input type="radio" name="feel" id="e-${i+1}" value="${i+1}"><label for="e-${i+1}">${t}</label>`).join('');
+$('f-date').value=today();
+
+/* ---------- rendering ---------- */
+const sorted=()=>[...rides.values()].sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.createdAt||0)-(a.createdAt||0));
+const thumbOf=m=>m.kind==='video'?(m.poster?`<img src="${src(m.poster)}" alt="" loading="lazy">`:`<video src="${src(m.id)}#t=0.1" muted playsinline preload="metadata"></video>`):`<img src="${src(m.thumb||m.id)}" alt="" loading="lazy">`;
+const playIcon='<span class="play"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M2 1l7 4-7 4z" fill="#fff"/></svg></span>';
+const tile=m=>`<div class="th">${thumbOf(m)}${m.kind==='video'?playIcon:''}</div>`;
+
+function matches(r){
+  if(horseFilter&&(r.horse||'').trim().toLowerCase()!==horseFilter)return false;
+  const q=$('q').value.trim().toLowerCase();
+  if(!q)return true;
+  return [r.horse,r.type,r.title,r.notes,r.next,longD(r.date)].join(' ').toLowerCase().includes(q);
+}
+
+function renderStats(){
+  const all=[...rides.values()],now=new Date(),ym=today().slice(0,7);
+  $('s-month').textContent=all.filter(r=>(r.date||'').startsWith(ym)).length;
+  const mins=all.reduce((s,r)=>s+(+r.minutes||0),0);
+  $('s-hours').textContent=mins/60>=10?Math.round(mins/60):(Math.round(mins/6)/10);
+  let v=0,p=0;all.forEach(r=>(r.media||[]).forEach(m=>m.kind==='video'?v++:p++));
+  $('s-videos').textContent=v;$('s-photos').textContent=p;
+}
+
+function renderChips(){
+  const names=new Map();
+  rides.forEach(r=>{const h=(r.horse||'').trim();if(h)names.set(h.toLowerCase(),h)});
+  $('horses').innerHTML=[...names.values()].map(h=>`<option value="${esc(h)}">`).join('');
+  const box=$('horseChips');
+  if(names.size<1){box.innerHTML='';return}
+  box.innerHTML=`<button class="chip" data-h="" aria-pressed="${!horseFilter}">All horses</button>`+[...names].map(([k,h])=>`<button class="chip" data-h="${esc(k)}" aria-pressed="${horseFilter===k}">${esc(h)}</button>`).join('');
+}
+
+const emptyArt=`<svg viewBox="0 0 120 80" aria-hidden="true"><path d="M20 70 C20 30 40 12 60 12 C80 12 100 30 100 70" fill="none" stroke="var(--brown)" stroke-width="12" stroke-linecap="round"/><g fill="var(--bg)"><circle cx="22" cy="58" r="2.5"/><circle cx="26" cy="38" r="2.5"/><circle cx="38" cy="22" r="2.5"/><circle cx="82" cy="22" r="2.5"/><circle cx="94" cy="38" r="2.5"/><circle cx="98" cy="58" r="2.5"/></g></svg>`;
+
+function renderList(){
+  const box=$('list');
+  if(!loaded){box.innerHTML=`<p class="empty" id="loadMsg">Opening your journal…</p>`;return}
+  if(!db){box.innerHTML=`<div class="empty">${emptyArt}<b>Sign in to see the journal</b>Open Tillifur while signed in to Claude to see and save rides.</div>`;return}
+  const list=sorted().filter(matches);
+  if(!rides.size){box.innerHTML=`<div class="empty">${emptyArt}<b>No rides yet</b>Tap <strong>Log a ride</strong> after your next ride to save your notes, photos and videos.</div>`;return}
+  if(!list.length){box.innerHTML=`<p class="empty">No rides match that search.</p>`;return}
+  let html='',month='';
+  for(const r of list){
+    const d=parseD(r.date),m=MON[d.getMonth()]+' '+d.getFullYear();
+    if(m!==month){const n=list.filter(x=>(x.date||'').slice(0,7)===(r.date||'').slice(0,7)).length;html+=`<h2>${m}<small>${n} ride${n===1?'':'s'}</small></h2>`;month=m}
+    const media=r.media||[],shown=media.slice(0,4);
+    const metaBits=[r.horse&&esc(r.horse),r.type&&esc(r.type),r.minutes&&(+r.minutes)+' min'].filter(Boolean).join(' · ');
+    html+=`<button class="ride" data-id="${esc(r.id)}"><div class="day"><b>${d.getDate()}</b><span>${WD[d.getDay()]}</span></div><div>
+<div class="meta">${metaBits||'Ride'}${r.feel?` · <i>${FEELS[r.feel-1]}</i>`:''}</div>
+${r.title?`<h3>${esc(r.title)}</h3>`:''}${r.notes?`<p>${esc(r.notes)}</p>`:''}
+${shown.length?`<div class="strip">${shown.map((m,i)=>i===3&&media.length>4?`<div class="th">${thumbOf(m)}<span class="more">+${media.length-3}</span></div>`:tile(m)).join('')}</div>`:''}
+</div></button>`;
+  }
+  box.innerHTML=html;
+}
+
+function allMedia(){
+  const out=[];
+  for(const r of sorted().filter(matches))(r.media||[]).forEach((m,i)=>out.push({m,r,i}));
+  return out;
+}
+function renderMedia(){
+  const box=$('mgrid');
+  const items=allMedia().filter(x=>mediaFilter==='all'||x.m.kind===mediaFilter);
+  if(!items.length){box.innerHTML=`<p class="empty">${rides.size?'No '+(mediaFilter==='all'?'photos or videos':mediaFilter+'s')+' here yet.':'Photos and videos you add to rides show up here.'}</p>`;return}
+  box.innerHTML=`<p class="note">${items.length} item${items.length===1?'':'s'}</p><div class="grid">${items.map((x,k)=>`<button data-k="${k}" aria-label="${x.m.kind} from ${esc(longD(x.r.date))}">${tile(x.m)}</button>`).join('')}</div>`;
+  box._items=items;
+}
+
+function render(){
+  renderStats();renderChips();
+  if(view==='journal')renderList();else renderMedia();
+  if(detailId&&$('detail').open)renderDetail();
+}
+
+/* ---------- views & hash ---------- */
+function route(){
+  const h=location.hash.slice(1);
+  if(h.startsWith('ride-')){const id=h.slice(5);if(rides.has(id))openDetail(id,true);else if(loaded)location.hash='journal';return}
+  view=h==='media'?'media':'journal';
+  $('v-journal').hidden=view!=='journal';$('v-media').hidden=view!=='media';
+  $('tab-journal').setAttribute('aria-current',view==='journal'?'page':'false');
+  $('tab-media').setAttribute('aria-current',view==='media'?'page':'false');
+  if($('detail').open)$('detail').close();
+  render();
+}
+addEventListener('hashchange',route);
+
+$('q').addEventListener('input',render);
+$('horseChips').addEventListener('click',e=>{const b=e.target.closest('[data-h]');if(!b)return;horseFilter=b.dataset.h;render()});
+$('mediaChips').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;mediaFilter=b.dataset.m;[...$('mediaChips').children].forEach(c=>c.setAttribute('aria-pressed',c===b));renderMedia()});
+$('list').addEventListener('click',e=>{const b=e.target.closest('.ride');if(b)location.hash='ride-'+b.dataset.id});
+$('mgrid').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)return;const items=$('mgrid')._items;openViewer(items.map(x=>({m:x.m,r:x.r})),+b.dataset.k)});
+
+/* ---------- ride form ---------- */
+function setRadio(name,val){document.querySelectorAll(`input[name=${name}]`).forEach(i=>i.checked=String(i.value)===String(val))}
+function radioVal(name){return document.querySelector(`input[name=${name}]:checked`)?.value||''}
+function openForm(id){
+  if(!db){toast('Sign in to Claude to log rides.');return}
+  $('formErr').hidden=true;
+  if(id){
+    const r=rides.get(id);if(!r)return;
+    editId=id;$('sheetTitle').textContent='Edit ride';$('saveBtn').textContent='Save changes';
+    $('f-date').value=r.date||today();$('f-dur').value=r.minutes||'';$('f-horse').value=r.horse||'';$('f-title').value=r.title||'';
+    $('f-notes').value=r.notes||'';$('f-next').value=r.next||'';setRadio('type',r.type);setRadio('feel',r.feel);
+    $('formMedia').hidden=true;
+  }else{
+    if(editId){$('form').reset();$('f-date').value=today()}
+    editId=null;$('sheetTitle').textContent='Log a ride';$('saveBtn').textContent='Save ride';
+    if(!$('f-date').value)$('f-date').value=today();
+    if(!$('f-horse').value){const last=sorted()[0];if(last?.horse)$('f-horse').value=last.horse}
+    $('formMedia').hidden=!assets;
+  }
+  renderFileList();
+  $('sheet').showModal();
+}
+function closeForm(){$('sheet').close()}
+$('logBtn').addEventListener('click',()=>openForm(null));
+$('sheetClose').addEventListener('click',closeForm);
+$('cancelBtn').addEventListener('click',closeForm);
+
+function renderFileList(){
+  const files=pendingFiles;
+  $('fileList').innerHTML=files.map((f,i)=>`<li><span>${f.type.startsWith('video')?'Video':'Photo'} · ${esc(f.name)}</span><span>${mb(f.size)} <button type="button" class="x" style="width:30px;height:30px;font-size:16px" data-rm="${i}" aria-label="Remove ${esc(f.name)}">×</button></span></li>`).join('');
+  const big=files.filter(f=>f.type.startsWith('video')&&f.size>MAX).length;
+  if(big)$('fileList').insertAdjacentHTML('beforeend',`<li style="display:block;color:var(--muted)">${big} video${big>1?'s are':' is'} over 32 MB, so Tillifur will shrink ${big>1?'them':'it'} to fit. That takes about as long as the clip itself; keep this screen open.</li>`);
+}
+$('f-files').addEventListener('change',e=>{pendingFiles.push(...[...e.target.files].filter(f=>/^(image|video)\//.test(f.type)||/\.(mov|mp4|heic|jpe?g|png)$/i.test(f.name)));e.target.value='';renderFileList()});
+$('fileList').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(b){pendingFiles.splice(+b.dataset.rm,1);renderFileList()}});
+
+$('form').addEventListener('submit',async e=>{
+  e.preventDefault();
+  const date=$('f-date').value;
+  if(!date){$('formErr').textContent='Pick the date of the ride.';$('formErr').hidden=false;return}
+  const id=editId||newId(),old=rides.get(id)||{};
+  const body={id,date,minutes:Math.max(0,Math.min(600,parseInt($('f-dur').value,10)||0)),horse:$('f-horse').value.trim(),
+    type:radioVal('type'),feel:+radioVal('feel')||0,title:$('f-title').value.trim(),notes:$('f-notes').value.trim(),next:$('f-next').value.trim(),
+    media:old.media||[],createdAt:old.createdAt||Date.now(),updatedAt:Date.now()};
+  const files=editId?[]:pendingFiles.slice();
+  if(files.length)prepareGesture(files);
+  $('saveBtn').disabled=true;
+  const saving=chain(id,()=>db.doc('rides/'+id).set(body));
+  try{
+    await saving;
+    rides.set(id,body);
+    pendingFiles=[];$('form').reset();$('f-date').value=today();
+    const wasEdit=!!editId;editId=null;
+    closeForm();render();
+    if(files.length)enqueue(id,files);
+    toast(wasEdit?'Ride updated':'Ride saved');
+    if(wasEdit&&detailId===id)renderDetail();
+  }catch(err){
+    $('formErr').textContent=err?.code==='invalid_argument'?'You can view this journal but not change it. Ask the owner to make you an Editor.':err?.code==='quota_exceeded'?'The journal is full. Delete some old rides to make room.':'Could not save. Check your connection and try again.';
+    $('formErr').hidden=false;
+  }finally{$('saveBtn').disabled=false}
+});
+
+/* serialize writes per ride */
+const chains={};
+function chain(id,fn){const p=(chains[id]||Promise.resolve()).catch(()=>{}).then(fn);chains[id]=p;return p}
+
+/* ---------- detail ---------- */
+function openDetail(id,fromHash){
+  detailId=id;manage=false;detailFiles=[];
+  renderDetail();
+  if(!$('detail').open)$('detail').showModal();
+  if(!fromHash)location.hash='ride-'+id;
+}
+function closeDetail(){$('detail').close()}
+$('detail').addEventListener('close',()=>{detailId=null;if(location.hash.startsWith('#ride-'))history.replaceState(null,'','#'+view)});
+$('detailClose').addEventListener('click',closeDetail);
+
+function renderDetail(){
+  const r=rides.get(detailId);
+  if(!r){closeDetail();return}
+  $('dTitle').textContent=longD(r.date);
+  const media=r.media||[];
+  const pills=[r.horse,r.type,r.minutes?r.minutes+' minutes':''].filter(Boolean).map(t=>`<span class="pill">${esc(t)}</span>`).join('')+(r.feel?`<span class="pill feel">Felt ${FEELS[r.feel-1].toLowerCase()}</span>`:'');
+  const inQueue=queue.filter(q=>q.rideId===r.id&&q.state!=='done'&&q.state!=='failed').length;
+  $('dBody').innerHTML=`<div class="dl">${pills}</div>
+${r.title?`<h3>${esc(r.title)}</h3>`:''}
+${r.notes?`<p class="txt">${esc(r.notes)}</p>`:'<p class="note">No notes for this ride.</p>'}
+${r.next?`<span class="lab">Work on next time</span><p class="txt">${esc(r.next)}</p>`:''}
+<span class="lab">${media.length?media.length+' photo'+(media.length===1?'':'s')+' and video'+(media.length===1?'':'s'):'Photos and videos'}${inQueue?` · ${inQueue} uploading`:''}</span>
+${media.length?`<div class="mgrid">${media.map((m,i)=>`<div class="cell"><button type="button" data-i="${i}" aria-label="Open ${m.kind} ${i+1}">${tile(m)}</button>${manage?`<button type="button" class="rm" data-del="${i}" aria-label="Delete ${m.kind} ${i+1}">×</button>`:''}</div>`).join('')}</div>`:''}
+${assets?`<div style="margin-top:12px"><label class="drop" for="d-files"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg>Add photos and videos</label><input id="d-files" type="file" accept="image/*,video/*" multiple hidden>
+${detailFiles.length?`<ul class="files">${detailFiles.map(f=>`<li><span>${esc(f.name)}</span><span>${mb(f.size)}</span></li>`).join('')}</ul><div class="row" style="margin-top:10px"><button class="btn primary" type="button" id="dUpload">Upload ${detailFiles.length} file${detailFiles.length===1?'':'s'}</button><button class="btn" type="button" id="dClear">Clear</button></div>`:''}</div>`:''}
+<div class="row" style="margin-top:22px">
+<button class="btn" type="button" id="dEdit">Edit ride</button>
+${media.length&&assets?`<button class="btn" type="button" id="dManage">${manage?'Done removing':'Remove media'}</button>`:''}
+<button class="btn danger" type="button" id="dDelete">Delete ride</button>
+</div>`;
+}
+$('dBody').addEventListener('change',e=>{if(e.target.id==='d-files'){detailFiles.push(...e.target.files);renderDetail()}});
+$('dBody').addEventListener('click',async e=>{
+  const t=e.target.closest('button');if(!t)return;
+  const r=rides.get(detailId);if(!r)return;
+  if(t.dataset.i!=null){openViewer((r.media||[]).map(m=>({m,r})),+t.dataset.i);return}
+  if(t.dataset.del!=null){
+    const m=r.media[+t.dataset.del];
+    if(!await ask('Delete this '+m.kind+'?','It will be removed from this ride for good.'))return;
+    const media=r.media.filter(x=>x.id!==m.id);
+    try{await chain(r.id,()=>db.doc('rides/'+r.id).update({media,updatedAt:Date.now()}));rides.set(r.id,{...r,media});removeAssets([m]);render()}catch{toast('Could not delete. Try again.')}
+    return;
+  }
+  if(t.id==='dUpload'){const f=detailFiles.slice();detailFiles=[];prepareGesture(f);enqueue(r.id,f);renderDetail();return}
+  if(t.id==='dClear'){detailFiles=[];renderDetail();return}
+  if(t.id==='dEdit'){openForm(r.id);return}
+  if(t.id==='dManage'){manage=!manage;renderDetail();return}
+  if(t.id==='dDelete'){
+    const n=(r.media||[]).length;
+    if(!await ask('Delete this ride?',`The notes${n?' and '+n+' photo'+(n===1?'':'s')+'/video'+(n===1?'':'s'):''} from ${longD(r.date)} will be gone for good.`))return;
+    try{await chain(r.id,()=>db.doc('rides/'+r.id).delete());rides.delete(r.id);removeAssets(r.media||[]);closeDetail();render();toast('Ride deleted')}catch{toast('Could not delete. Try again.')}
+  }
+});
+function removeAssets(list){if(!assets)return;list.forEach(m=>[m.id,m.thumb,m.poster].filter(Boolean).forEach(a=>assets.delete(a).catch(()=>{})));setTimeout(refreshUsage,1500)}
+
+/* confirm */
+function ask(title,text){
+  return new Promise(res=>{
+    $('cTitle').textContent=title;$('cText').textContent=text;
+    const d=$('confirm');const done=v=>{d.close();res(v)};
+    $('cYes').onclick=()=>done(true);$('cNo').onclick=()=>done(false);d.oncancel=()=>res(false);
+    d.showModal();
+  });
+}
+
+/* ---------- viewer ---------- */
+let vItems=[],vIdx=0;
+function openViewer(items,idx){
+  vItems=items;
+  $('vTrack').innerHTML=items.map(({m})=>`<div class="slide">${m.kind==='video'?`<video src="${src(m.id)}" controls playsinline preload="metadata"${m.poster?` poster="${src(m.poster)}"`:''}></video>`:`<img src="${src(m.id)}" alt="">`}</div>`).join('');
+  $('vRide').hidden=!!detailId;
+  $('viewer').showModal();
+  requestAnimationFrame(()=>{$('vTrack').scrollLeft=idx*$('vTrack').clientWidth;setIdx(idx)});
+}
+function setIdx(i){
+  vIdx=Math.max(0,Math.min(vItems.length-1,i));
+  const it=vItems[vIdx];if(!it)return;
+  $('vCount').textContent=(vIdx+1)+' of '+vItems.length;
+  $('vCap').textContent=[longD(it.r.date),it.r.horse].filter(Boolean).join(' · ');
+  [...$('vTrack').querySelectorAll('video')].forEach((v,k)=>{if(v.closest('.slide')!==$('vTrack').children[vIdx])v.pause()});
+}
+const go=d=>{const i=Math.max(0,Math.min(vItems.length-1,vIdx+d));$('vTrack').children[i]?.scrollIntoView({behavior:'smooth',inline:'center',block:'nearest'});setIdx(i)};
+let st;$('vTrack').addEventListener('scroll',()=>{clearTimeout(st);st=setTimeout(()=>setIdx(Math.round($('vTrack').scrollLeft/$('vTrack').clientWidth)),80)});
+$('vPrev').addEventListener('click',()=>go(-1));$('vNext').addEventListener('click',()=>go(1));
+$('vClose').addEventListener('click',()=>$('viewer').close());
+$('viewer').addEventListener('close',()=>{$('vTrack').querySelectorAll('video').forEach(v=>v.pause());$('vTrack').innerHTML=''});
+$('vRide').addEventListener('click',()=>{const r=vItems[vIdx]?.r;$('viewer').close();if(r)location.hash='ride-'+r.id});
+$('viewer').addEventListener('keydown',e=>{if(e.key==='ArrowLeft'){e.preventDefault();go(-1)}if(e.key==='ArrowRight'){e.preventDefault();go(1)}});
+
+/* ---------- uploads ---------- */
+const queue=[];let working=false,ac=null;
+const isVideo=f=>f.type.startsWith('video/')||/\.(mov|mp4|m4v|webm)$/i.test(f.name);
+
+/* runs inside the tap: unlock video elements and audio so long clips can be shrunk with sound */
+function prepareGesture(files){
+  const big=files.filter(f=>isVideo(f)&&f.size>MAX);
+  if(!big.length)return;
+  try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch{ac=null}
+  for(const f of big){
+    const v=document.createElement('video');v.playsInline=true;v.preload='auto';v.src=URL.createObjectURL(f);
+    let dest=null;
+    try{if(ac){const s=ac.createMediaElementSource(v);dest=ac.createMediaStreamDestination();s.connect(dest)}}catch{dest=null}
+    if(!dest)v.muted=true;
+    const p=v.play();if(p)p.then(()=>v.pause()).catch(()=>{});
+    f._v=v;f._dest=dest;
+  }
+}
+
+function enqueue(rideId,files){
+  if(!assets){toast('Only editors can add photos and videos.');return}
+  files.forEach(f=>queue.push({rideId,file:f,state:'waiting',pct:0,msg:''}));
+  drawTray();work();
+}
+async function work(){
+  if(working)return;working=true;
+  let q;
+  while((q=queue.find(x=>x.state==='waiting'))){
+    q.state='working';drawTray();
+    try{
+      const item=isVideo(q.file)?await doVideo(q):await doPhoto(q);
+      await chain(q.rideId,async()=>{
+        const snap=await db.doc('rides/'+q.rideId).get();
+        if(!snap.exists)throw {code:'gone'};
+        const cur=snap.data();const media=[...(cur.media||[]),item];
+        await db.doc('rides/'+q.rideId).update({media,updatedAt:Date.now()});
+        rides.set(q.rideId,{...cur,media});
+      });
+      q.state='done';render();
+    }catch(err){q.state='failed';q.msg=errText(err)}
+    if(q.file._v){URL.revokeObjectURL(q.file._v.src);q.file._v.removeAttribute('src')}
+    drawTray();
+  }
+  working=false;refreshUsage();drawTray();
+}
+function errText(e){
+  const c=e?.code;
+  if(c==='too_large')return 'is too big even after shrinking. Trim it in Photos (Edit, then drag the ends) and add it again.';
+  if(c==='unsupported_type')return e.message||'is a file type Tillifur cannot store.';
+  if(c==='quota_or_state')return 'did not fit: the journal storage is full.';
+  if(c==='gone')return 'was skipped because its ride was deleted.';
+  if(c==='noshrink')return 'is over 32 MB and this browser cannot shrink it. Trim it in Photos and add it again.';
+  return 'did not upload. Check your connection and try again.';
+}
+function drawTray(){
+  const active=queue.filter(q=>q.state==='waiting'||q.state==='working');
+  const failed=queue.filter(q=>q.state==='failed');
+  if(!active.length&&!failed.length){$('tray').hidden=true;queue.length=0;return}
+  $('tray').hidden=false;
+  const cur=queue.find(q=>q.state==='working');
+  const total=queue.length,doneN=queue.filter(q=>q.state==='done').length;
+  $('trayBox').innerHTML=active.length?`<div><strong>Uploading ${Math.min(doneN+1,total)} of ${total}</strong>${cur?' · '+esc(cur.msg||cur.file.name):''}</div><div class="bar2"><div style="width:${Math.round(((doneN+(cur?cur.pct:0))/total)*100)}%"></div></div><div style="opacity:.75;margin-top:6px">Keep this screen open until it finishes.</div>`
+    :`<div><strong>Upload finished</strong></div>`;
+  if(failed.length)$('trayBox').insertAdjacentHTML('beforeend',failed.map(f=>`<div class="bad">${esc(f.file.name)} ${esc(f.msg)}</div>`).join('')+(active.length?'':'<button type="button" id="trayOk">Dismiss</button>'));
+  const ok=$('trayOk');if(ok)ok.onclick=()=>{queue.length=0;drawTray()};
+}
+addEventListener('beforeunload',e=>{if(queue.some(q=>q.state==='waiting'||q.state==='working')){e.preventDefault();e.returnValue=''}});
+
+function setProg(q,pct,msg){q.pct=pct;if(msg)q.msg=msg;drawTray()}
+
+function loadImage(blob){return new Promise((res,rej)=>{const u=URL.createObjectURL(blob),i=new Image();i.onload=()=>res({i,u});i.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('decode'))};i.src=u})}
+function toJpeg(el,w,h,max,q){
+  const s=Math.min(1,max/Math.max(w,h)),c=document.createElement('canvas');
+  c.width=Math.max(1,Math.round(w*s));c.height=Math.max(1,Math.round(h*s));
+  c.getContext('2d').drawImage(el,0,0,c.width,c.height);
+  return new Promise(r=>c.toBlob(r,'image/jpeg',q));
+}
+async function up(blob,type){return assets.upload(blob,type?{type}:undefined)}
+
+async function doPhoto(q){
+  const f=q.file;setProg(q,.1,'Preparing photo');
+  let full,thumb,w=0,h=0;
+  try{
+    const {i,u}=await loadImage(f);w=i.naturalWidth;h=i.naturalHeight;
+    full=f.type==='image/gif'?f:await toJpeg(i,w,h,2560,.86);
+    thumb=await toJpeg(i,w,h,480,.75);URL.revokeObjectURL(u);
+  }catch{full=f}
+  setProg(q,.4,'Uploading photo');
+  const a=await up(full,full===f&&/^image\/(png|jpeg|gif|webp)$/.test(f.type)?f.type:'image/jpeg');
+  let t=null;if(thumb){try{t=(await up(thumb,'image/jpeg')).id}catch{}}
+  setProg(q,1);
+  return {id:a.id,kind:'photo',thumb:t,w,h,name:f.name.slice(0,120),at:Date.now()};
+}
+
+function videoPoster(file){
+  return new Promise(res=>{
+    const v=document.createElement('video'),u=URL.createObjectURL(file);let done=false;
+    const fin=x=>{if(done)return;done=true;clearTimeout(t);URL.revokeObjectURL(u);v.removeAttribute('src');v.load();res(x)};
+    const t=setTimeout(()=>fin(null),9000);
+    v.muted=true;v.playsInline=true;v.preload='auto';
+    v.onloadedmetadata=()=>{v.currentTime=Math.min(.6,(v.duration||1)/2)};
+    v.onseeked=async()=>{try{fin({blob:await toJpeg(v,v.videoWidth,v.videoHeight,640,.78),w:v.videoWidth,h:v.videoHeight,dur:v.duration})}catch{fin(null)}};
+    v.onerror=()=>fin(null);
+    v.src=u;v.load();
+  });
+}
+
+async function doVideo(q){
+  const f=q.file;setProg(q,.02,'Reading video');
+  const poster=await videoPoster(f);
+  let blob=f,type=f.type==='video/webm'?'video/webm':'video/mp4';
+  if(f.size>MAX){
+    blob=await shrink(q,poster);type=blob.type.startsWith('video/webm')?'video/webm':'video/mp4';
+    if(blob.size>MAX)throw {code:'too_large'};
+  }
+  setProg(q,f.size>MAX?.92:.3,'Uploading video ('+mb(blob.size)+')');
+  const a=await up(blob,type);
+  let p=null;if(poster?.blob){try{p=(await up(poster.blob,'image/jpeg')).id}catch{}}
+  setProg(q,1);
+  return {id:a.id,kind:'video',poster:p,w:poster?.w||0,h:poster?.h||0,dur:poster?.dur?Math.round(poster.dur):0,name:f.name.slice(0,120),at:Date.now()};
+}
+
+async function shrink(q,info){
+  if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream)throw {code:'noshrink'};
+  const f=q.file;let v=f._v;
+  if(!v){v=document.createElement('video');v.muted=true;v.playsInline=true;v.src=URL.createObjectURL(f);f._v=v}
+  if(v.readyState<1)await new Promise((r,j)=>{v.addEventListener('loadedmetadata',r,{once:true});v.addEventListener('error',()=>j({code:'noshrink'}),{once:true})});
+  const W=v.videoWidth,H=v.videoHeight,dur=v.duration;
+  if(!W||!isFinite(dur))throw {code:'noshrink'};
+  const s=Math.min(1,1280/Math.max(W,H)),cw=Math.round(W*s/2)*2,ch=Math.round(H*s/2)*2;
+  const c=document.createElement('canvas');c.width=cw;c.height=ch;const ctx=c.getContext('2d');
+  const stream=c.captureStream(30);
+  if(f._dest)f._dest.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
+  const vbr=Math.max(350e3,Math.min(3.5e6,Math.floor(MAX*8*.88/dur)-130e3));
+  const mime=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
+  if(!mime)throw {code:'noshrink'};
+  const rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:vbr,audioBitsPerSecond:96000});
+  const chunks=[];rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
+  const stopped=new Promise(r=>rec.onstop=r);
+  const draw=()=>{ctx.drawImage(v,0,0,cw,ch);setProg(q,Math.min(.9,.05+.85*(v.currentTime/dur)),'Shrinking video '+Math.round(v.currentTime/dur*100)+'%');if(!v.paused&&!v.ended)(v.requestVideoFrameCallback?v.requestVideoFrameCallback(draw):requestAnimationFrame(draw))};
+  v.currentTime=0;
+  await new Promise(r=>{if(v.seeking)v.addEventListener('seeked',r,{once:true});else r()});
+  ctx.drawImage(v,0,0,cw,ch);
+  const ended=new Promise(r=>v.addEventListener('ended',r,{once:true}));
+  v.onplay=draw;
+  const resume=()=>{if(!document.hidden&&v.paused&&!v.ended)v.play().catch(()=>{})};
+  document.addEventListener('visibilitychange',resume);
+  v.onpause=()=>{if(!v.ended)setTimeout(resume,300)};
+  rec.start(1000);
+  try{await v.play()}catch{v.muted=true;try{await v.play()}catch{rec.stop();document.removeEventListener('visibilitychange',resume);throw {code:'noshrink'}}}
+  await ended;
+  v.onpause=null;document.removeEventListener('visibilitychange',resume);
+  rec.stop();await stopped;
+  stream.getTracks().forEach(t=>t.stop());
+  return new Blob(chunks,{type:mime.split(';')[0]});
+}
+
+async function refreshUsage(){
+  if(!assets)return;
+  try{const {usage:u}=await assets.list();$('foot').textContent=`Storage used: ${mb(u.bytes)} of ${mb(u.maxBytes)} · ${u.files} of ${u.maxFiles} files`}catch{}
+}
+
+/* ---------- background photo ---------- */
+let hero={};
+function applyHero(h){
+  hero=h||{};
+  const img=$('heroImg'),on=!!hero.photo;
+  img.hidden=!on;$('top').classList.toggle('photo',on);
+  document.querySelector('.hero>svg').style.display=on?'none':'';
+  if(on){const s=src(hero.photo);if(img.getAttribute('src')!==s)img.src=s;img.style.objectPosition='center '+(hero.pos||'center')}
+  else img.removeAttribute('src');
+  if($('bgSheet').open)renderBgPrev();
+}
+function renderBgPrev(){
+  $('bgPrev').innerHTML=hero.photo?`<img src="${src(hero.photo)}" alt="Current background" style="object-position:center ${esc(hero.pos||'center')}">`:'The drawing is showing now. Choose a photo to put your horse up top.';
+  setRadio('bgpos',hero.pos||'center');
+  $('bgReset').disabled=!hero.photo;
+}
+const bgStatus=t=>{$('bgStatus').textContent=t;$('bgStatus').hidden=!t};
+async function saveHero(next){await chain('settings-hero',()=>db.doc('settings/hero').set(next));applyHero(next)}
+$('bgBtn').addEventListener('click',()=>{renderBgPrev();bgStatus('');$('bgSheet').showModal()});
+$('bgClose').addEventListener('click',()=>$('bgSheet').close());
+$('bgDone').addEventListener('click',()=>$('bgSheet').close());
+$('bg-file').addEventListener('change',async e=>{
+  const f=e.target.files[0];e.target.value='';if(!f||!assets)return;
+  bgStatus('Uploading photo…');$('bgReset').disabled=true;
+  try{
+    let blob=f,type=/^image\/(png|jpeg|webp)$/.test(f.type)?f.type:'image/jpeg';
+    try{const {i,u}=await loadImage(f);blob=await toJpeg(i,i.naturalWidth,i.naturalHeight,2400,.86);type='image/jpeg';URL.revokeObjectURL(u)}catch{}
+    const a=await up(blob,type),old=hero.photo;
+    await saveHero({photo:a.id,pos:radioVal('bgpos')||'center',updatedAt:Date.now()});
+    if(old)assets.delete(old).catch(()=>{});
+    bgStatus('Background updated.');
+  }catch(err){bgStatus(err?.code==='invalid_argument'?'Only editors can change the background.':'Could not upload that photo. Try another one.')}
+  renderBgPrev();
+});
+$('bgPos').addEventListener('change',async()=>{
+  if(!hero.photo)return;
+  try{await saveHero({...hero,pos:radioVal('bgpos'),updatedAt:Date.now()})}catch{bgStatus('Could not save that change.')}
+});
+$('bgReset').addEventListener('click',async()=>{
+  const old=hero.photo;if(!old)return;
+  try{await saveHero({photo:null,pos:'center',updatedAt:Date.now()});assets?.delete(old).catch(()=>{});bgStatus('Back to the drawing.')}catch{bgStatus('Could not save that change.')}
+});
+
+/* export */
+addEventListener('claude:export',e=>e.detail.setRows('#list',sorted().map(r=>({Date:r.date,Horse:r.horse||'',Type:r.type||'',Minutes:r.minutes||'',Felt:r.feel?FEELS[r.feel-1]:'',Headline:r.title||'',Notes:r.notes||'','Work on next':r.next||'',Photos:(r.media||[]).filter(m=>m.kind==='photo').length,Videos:(r.media||[]).filter(m=>m.kind==='video').length}))));
+
+/* ---------- boot ---------- */
+render();
+const timer=setTimeout(()=>{if(!loaded){const m=$('loadMsg');if(m)m.textContent='Still connecting… your rides will appear as soon as the journal is reachable.'}},10000);
+(async()=>{
+  try{db=await window.claude?.use?.('db')}catch{db=null}
+  if(!db){clearTimeout(timer);loaded=true;route();return}
+  try{assets=await window.claude.use('assets')}catch{assets=null}
+  $('formMedia').hidden=!assets;
+  $('bgBtn').hidden=!assets;
+  db.doc('settings/hero').onSnapshot(s=>applyHero(s.exists?s.data():{}),()=>{});
+  db.collection('rides').onSnapshot(snap=>{
+    const next=new Map();snap.docs.forEach(d=>{const x=d.data();if(x)next.set(d.id,{...x,id:d.id})});
+    rides=next;
+    if(!snap.metadata.fromCache){loaded=true;clearTimeout(timer)}
+    else if(snap.size)loaded=true;
+    route();
+  },()=>{loaded=true;clearTimeout(timer);route();toast('Could not reach the journal right now.')});
+  refreshUsage();
+})();
+}
+</script>
+<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('#form input,#form textarea,#form select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
+</body>
+</html>
