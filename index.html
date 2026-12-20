@@ -4,8 +4,9 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>Tillifur</title>
-<meta name="claude:search" content="Tillifur is a horseback riding journal for logging each ride with the date, horse, type of session, how it felt and written notes. Riders attach as many photos and videos as they like to every ride, then browse past rides by month, search notes, filter by horse, or scroll a gallery of every clip. The top banner shows an illustrated golden-hour arena with a horse and rider, or a photo of the rider's own horse, and the page is built for iPhone. Also known as a ride log, equestrian diary or training journal.">
+<meta name="claude:search" content="Tillifur is a horseback riding journal for logging each ride with the date, horse, type of session, how it felt and written notes. Riders sign in with Google and attach as many photos and videos as they like to every ride, saved in a folder in their own Google Drive, then browse past rides by month, search notes, filter by horse, or scroll a gallery of every clip. The top banner shows an illustrated golden-hour arena with a horse and rider, or a photo of the rider's own horse, and the page is built for iPhone. Also known as a ride log, equestrian diary or training journal.">
 <meta name="apple-mobile-web-app-title" content="Tillifur">
+<script src="https://accounts.google.com/gsi/client" async></script>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link href="https://fonts.googleapis.com/css2?family=DM+Serif+Display&family=Figtree:wght@400;500;600;700&display=swap" rel="stylesheet">
@@ -154,7 +155,10 @@ textarea.f{min-height:110px;resize:vertical}
 #tray .bad{color:#ff9d94;margin-top:6px}
 #tray button{background:none;border:0;color:inherit;text-decoration:underline;padding:6px 0 0;font-weight:600}
 .toast{position:fixed;left:50%;top:calc(16px + env(safe-area-inset-top,0px));transform:translateX(-50%);background:var(--ink);color:var(--bg);padding:10px 16px;border-radius:12px;z-index:10;font-weight:600;font-size:15px;max-width:90vw}
-footer{padding:30px 0 10px;color:var(--muted);font-size:13px}
+footer{padding:30px 0 10px;color:var(--muted);font-size:14px;line-height:1.8}
+.gbtn{display:inline-flex;align-items:center;gap:10px;background:#fff;color:#1f1f1f;border:1px solid #c7c7c7;font-weight:600}
+#reconnect{position:fixed;left:0;right:0;top:0;z-index:8;background:var(--ink);color:var(--bg);padding:calc(10px + env(safe-area-inset-top,0px)) 16px 10px;display:flex;align-items:center;justify-content:center;gap:12px;font-size:15px;flex-wrap:wrap}
+#reconnect button{min-height:40px;padding:0 16px;border-radius:999px;border:0;background:var(--blue);color:var(--onblue);font-weight:700}
 [hidden]{display:none!important}
 @media(prefers-reduced-motion:reduce){*{scroll-behavior:auto!important;transition:none!important}}
 </style>
@@ -239,6 +243,8 @@ footer{padding:30px 0 10px;color:var(--muted);font-size:13px}
 </div>
 </nav>
 
+<div id="reconnect" hidden><span>Your Google sign-in timed out.</span><button type="button" id="reconnectBtn">Reconnect</button></div>
+
 <div id="tray" hidden><div class="wrap"><div class="box" id="trayBox"></div></div></div>
 
 <!-- ride form -->
@@ -312,71 +318,204 @@ footer{padding:30px 0 10px;color:var(--muted);font-size:13px}
 
 <script>
 {
+/* ---------- settings ---------- */
+/* public Google sign-in ID for the Tillifur project (not a secret) */
+const CLIENT_ID='52805920791-j3pqv37ofs1djrtogqolem28gr0gru3l.apps.googleusercontent.com';
+const SCOPE='https://www.googleapis.com/auth/drive.file';
+const API='https://www.googleapis.com/drive/v3/';
+const UP='https://www.googleapis.com/upload/drive/v3/files';
+const JOURNAL_NAME='tillifur-journal.json';
+
 const $=id=>document.getElementById(id);
 const esc=s=>String(s??'').replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 const TYPES=['Flatwork','Jumping','Lesson','Hack','Trail','Lunge','Groundwork','Show','Other'];
 const FEELS=['Tough','Meh','Okay','Good','Great'];
-const MAX=32*1024*1024;
-/* outside Claude (e.g. GitHub Pages) there is no storage, so send visitors to the working journal */
-const IN_CLAUDE=!!window.claude?.use;
-const JOURNAL='https://claude.ai/artifact/MMxxXwbr9AsEDAnREGp9FV';
 const MON=['January','February','March','April','May','June','July','August','September','October','November','December'];
 const WD=['Sun','Mon','Tue','Wed','Thu','Fri','Sat'];
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 
-let db=null, assets=null, rides=new Map(), loaded=false, view='journal', horseFilter='', mediaFilter='all', canWrite=true;
+let rides=new Map(), hero={}, state='start', view='journal', horseFilter='', mediaFilter='all';
 let editId=null, detailId=null, manage=false, pendingFiles=[], detailFiles=[];
+let token=null, tokenExp=0, tokenClient=null, folderId=null, thumbsId=null, journalId=null, swOn=false, dirty=false;
+const configured=!/PASTE_/.test(CLIENT_ID);
 
 const today=()=>{const d=new Date();return d.getFullYear()+'-'+String(d.getMonth()+1).padStart(2,'0')+'-'+String(d.getDate()).padStart(2,'0')};
 const parseD=s=>{const [y,m,d]=(s||today()).split('-').map(Number);return new Date(y,(m||1)-1,d||1)};
 const longD=s=>{const d=parseD(s);return WD[d.getDay()]+', '+MON[d.getMonth()]+' '+d.getDate()+', '+d.getFullYear()};
 const mb=n=>n>=1e9?(n/1e9).toFixed(1)+' GB':n>=1e6?(n/1e6).toFixed(n>=1e8?0:1)+' MB':Math.max(1,Math.round(n/1e3))+' KB';
 const newId=()=>'r'+Date.now().toString(36)+Math.random().toString(36).slice(2,7);
-const src=id=>'/_blob/'+encodeURIComponent(id);
-const toast=t=>{const e=document.createElement('div');e.className='toast';e.textContent=t;document.body.append(e);setTimeout(()=>e.remove(),3200)};
+const toast=t=>{const e=document.createElement('div');e.className='toast';e.textContent=t;document.body.append(e);setTimeout(()=>e.remove(),3400)};
+const store={get:k=>{try{return JSON.parse(localStorage.getItem('tillifur.'+k))}catch{return null}},set:(k,v)=>{try{localStorage.setItem('tillifur.'+k,JSON.stringify(v))}catch{}}};
 
-/* pickers */
 $('typePick').innerHTML=TYPES.map((t,i)=>`<input type="radio" name="type" id="t-${i}" value="${t}"><label for="t-${i}">${t}</label>`).join('');
 $('feelPick').innerHTML=FEELS.map((t,i)=>`<input type="radio" name="feel" id="e-${i+1}" value="${i+1}"><label for="e-${i+1}">${t}</label>`).join('');
 $('f-date').value=today();
 
+/* ---------- Google sign-in ---------- */
+const valid=()=>!!token&&tokenExp>Date.now();
+{const s=store.get('auth');if(s&&s.exp>Date.now()+60e3){token=s.token;tokenExp=s.exp}}
+let waiters=[];
+function gis(){
+  if(tokenClient)return true;
+  if(!window.google?.accounts?.oauth2)return false;
+  tokenClient=google.accounts.oauth2.initTokenClient({client_id:CLIENT_ID,scope:SCOPE,
+    callback:r=>{const w=waiters;waiters=[];if(r.error){w.forEach(f=>f.rej(r));return}
+      token=r.access_token;tokenExp=Date.now()+(r.expires_in-120)*1000;store.set('auth',{token,exp:tokenExp});store.set('granted',true);tellSW();w.forEach(f=>f.res())},
+    error_callback:e=>{const w=waiters;waiters=[];w.forEach(f=>f.rej(e))}});
+  return true;
+}
+/* must run inside a tap so Safari allows the Google window */
+function signIn(){
+  return new Promise((res,rej)=>{
+    if(!gis()){rej({code:'gis'});return}
+    waiters.push({res,rej});
+    tokenClient.requestAccessToken({prompt:store.get('granted')?'':'consent'});
+  });
+}
+function needAuth(){
+  token=null;
+  if(state==='ready'){$('reconnect').hidden=false}else{state='need';render()}
+}
+async function connect(){
+  try{await signIn()}catch(e){if(e?.code==='gis')toast('Google sign-in is still loading. Try again in a moment.');return}
+  $('reconnect').hidden=true;
+  if(state==='ready'){if(dirty)saveJournal().catch(()=>{});work();render();return}
+  start();
+}
+$('reconnectBtn').addEventListener('click',connect);
+setInterval(()=>{if(state==='ready'&&token&&!valid())needAuth()},30e3);
+
+/* ---------- Drive ---------- */
+async function api(url,opt={},raw){
+  if(!valid()){needAuth();throw {code:'auth'}}
+  const r=await fetch(url,{...opt,headers:{...(opt.headers||{}),Authorization:'Bearer '+token}});
+  if(r.status===401){needAuth();throw {code:'auth'}}
+  if(!r.ok){let m='';try{m=(await r.json()).error?.message||''}catch{}throw {code:/storage quota|storageQuota/i.test(m)?'full':'http',status:r.status,message:m}}
+  return raw?r:(r.status===204?null:r.json());
+}
+const qs=s=>encodeURIComponent(s);
+async function findOne(q){const r=await api(API+'files?q='+qs(q)+'&fields=files(id)&pageSize=5&orderBy=createdTime');return r.files?.[0]?.id||null}
+async function folder(name,parent){
+  const q=`name='${name}' and mimeType='application/vnd.google-apps.folder' and trashed=false and '${parent||'root'}' in parents`;
+  return await findOne(q)||(await api(API+'files?fields=id',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name,mimeType:'application/vnd.google-apps.folder',parents:parent?[parent]:undefined})})).id;
+}
+async function loadJournal(){
+  journalId=await findOne(`name='${JOURNAL_NAME}' and trashed=false and '${folderId}' in parents`);
+  if(!journalId){rides=new Map();hero={};return}
+  const d=await api(API+'files/'+journalId+'?alt=media');
+  rides=new Map(Object.values(d?.rides||{}).filter(r=>r&&r.id).map(r=>[r.id,r]));
+  hero=d?.hero||{};
+}
+let saveChain=Promise.resolve();
+function saveJournal(){
+  dirty=true;
+  const p=saveChain.catch(()=>{}).then(async()=>{
+    const body=JSON.stringify({app:'Tillifur',version:1,updatedAt:Date.now(),hero,rides:Object.fromEntries(rides)});
+    if(!journalId)journalId=(await api(API+'files?fields=id',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({name:JOURNAL_NAME,mimeType:'application/json',parents:[folderId]})})).id;
+    await api(UP+'/'+journalId+'?uploadType=media&fields=id',{method:'PATCH',headers:{'Content-Type':'application/json'},body});
+    dirty=false;
+  });
+  saveChain=p;return p;
+}
+addEventListener('online',()=>{if(dirty&&valid())saveJournal().catch(()=>{})});
+const trash=id=>id?api(API+'files/'+id+'?fields=id',{method:'PATCH',headers:{'Content-Type':'application/json'},body:JSON.stringify({trashed:true})}).catch(()=>{}):null;
+
+function xhrPut(url,blob,range,onProg){
+  return new Promise((ok,bad)=>{
+    const x=new XMLHttpRequest();x.open('PUT',url);
+    if(valid())x.setRequestHeader('Authorization','Bearer '+token);
+    x.setRequestHeader('Content-Range',range);
+    if(onProg)x.upload.onprogress=e=>onProg(e.loaded);
+    x.onload=()=>ok({s:x.status,range:x.getResponseHeader('Range'),body:x.responseText});
+    x.onerror=()=>bad({code:'net'});
+    x.send(blob);
+  });
+}
+/* resumable upload in 16 MB pieces, so a dropped connection only repeats one piece */
+async function upload(blob,name,mime,parent,onProg){
+  const init=await api(UP+'?uploadType=resumable&fields=id',{method:'POST',headers:{'Content-Type':'application/json; charset=UTF-8','X-Upload-Content-Type':mime,'X-Upload-Content-Length':String(blob.size)},body:JSON.stringify({name,mimeType:mime,parents:[parent]})},true);
+  const loc=init.headers.get('Location');if(!loc)throw {code:'http'};
+  const CH=16*1024*1024,total=blob.size;let off=0,tries=0;
+  while(true){
+    const end=Math.min(total,off+CH);let r;
+    try{r=await xhrPut(loc,blob.slice(off,end),`bytes ${off}-${end-1}/${total}`,n=>onProg&&onProg((off+n)/total))}
+    catch(e){if(++tries>5)throw e;await sleep(2000*tries);
+      try{const s=await xhrPut(loc,new Blob([]),`bytes */${total}`);if(s.s===200||s.s===201)return JSON.parse(s.body);const m=s.range&&/bytes=0-(\d+)/.exec(s.range);off=m?+m[1]+1:off}catch{}
+      continue}
+    if(r.s===200||r.s===201)return JSON.parse(r.body);
+    if(r.s===308){const m=r.range&&/bytes=0-(\d+)/.exec(r.range);off=m?+m[1]+1:end;tries=0;continue}
+    if(r.s>=500&&++tries<=5){await sleep(2000*tries);continue}
+    if(r.s===401){needAuth();throw {code:'auth'}}
+    if(r.s===403&&/quota/i.test(r.body))throw {code:'full'};
+    throw {code:'http',status:r.s};
+  }
+}
+
+/* ---------- media addresses ---------- */
+/* sw.js streams Drive files to <img> and <video>, adding the sign-in; without it, files load as a whole */
+const mq=(id,type,size,c)=>'media/'+encodeURIComponent(id)+'?type='+encodeURIComponent(type||'')+'&size='+(size||0)+(c?'&c=1':'');
+const blobs=new Map();
+function msrc(id,type,size,c){return swOn?`src="${mq(id,type,size,c)}"`:`data-b="${esc(id)}" data-t="${esc(type||'')}"`}
+function hydrate(root){
+  if(swOn)return;
+  root.querySelectorAll('[data-b]').forEach(async el=>{
+    const id=el.dataset.b;el.removeAttribute('data-b');
+    try{
+      if(!blobs.has(id)){const r=await api(API+'files/'+id+'?alt=media',{},true);blobs.set(id,URL.createObjectURL(new Blob([await r.blob()],{type:el.dataset.t||undefined})))}
+      el.src=blobs.get(id);
+    }catch{}
+  });
+}
+const swReady=(async()=>{
+  if(!('serviceWorker' in navigator))return false;
+  try{
+    await navigator.serviceWorker.register('sw.js');await navigator.serviceWorker.ready;
+    if(!navigator.serviceWorker.controller)await new Promise(r=>{navigator.serviceWorker.addEventListener('controllerchange',r,{once:true});setTimeout(r,4000)});
+    return !!navigator.serviceWorker.controller;
+  }catch{return false}
+})();
+navigator.serviceWorker?.addEventListener('message',e=>{if(e.data?.need==='token'&&e.ports[0])e.ports[0].postMessage(valid()?{token,exp:tokenExp}:{})});
+function tellSW(){navigator.serviceWorker?.controller?.postMessage({token,exp:tokenExp})}
+
 /* ---------- rendering ---------- */
 const sorted=()=>[...rides.values()].sort((a,b)=>(b.date||'').localeCompare(a.date||'')||(b.createdAt||0)-(a.createdAt||0));
-const thumbOf=m=>m.kind==='video'?(m.poster?`<img src="${src(m.poster)}" alt="" loading="lazy">`:`<video src="${src(m.id)}#t=0.1" muted playsinline preload="metadata"></video>`):`<img src="${src(m.thumb||m.id)}" alt="" loading="lazy">`;
+const thumbOf=m=>m.thumb?`<img ${msrc(m.thumb,'image/jpeg',0,1)} alt="" loading="lazy">`:(m.kind==='video'?`<video ${msrc(m.id,m.mime,m.size)} muted playsinline preload="metadata"></video>`:`<img ${msrc(m.id,m.mime,m.size)} alt="" loading="lazy">`);
 const playIcon='<span class="play"><svg width="10" height="10" viewBox="0 0 10 10"><path d="M2 1l7 4-7 4z" fill="#fff"/></svg></span>';
 const tile=m=>`<div class="th">${thumbOf(m)}${m.kind==='video'?playIcon:''}</div>`;
 
 function matches(r){
   if(horseFilter&&(r.horse||'').trim().toLowerCase()!==horseFilter)return false;
   const q=$('q').value.trim().toLowerCase();
-  if(!q)return true;
-  return [r.horse,r.type,r.title,r.notes,r.next,longD(r.date)].join(' ').toLowerCase().includes(q);
+  return !q||[r.horse,r.type,r.title,r.notes,r.next,longD(r.date)].join(' ').toLowerCase().includes(q);
 }
-
 function renderStats(){
-  const all=[...rides.values()],now=new Date(),ym=today().slice(0,7);
+  const all=[...rides.values()],ym=today().slice(0,7);
   $('s-month').textContent=all.filter(r=>(r.date||'').startsWith(ym)).length;
   const mins=all.reduce((s,r)=>s+(+r.minutes||0),0);
   $('s-hours').textContent=mins/60>=10?Math.round(mins/60):(Math.round(mins/6)/10);
   let v=0,p=0;all.forEach(r=>(r.media||[]).forEach(m=>m.kind==='video'?v++:p++));
   $('s-videos').textContent=v;$('s-photos').textContent=p;
 }
-
 function renderChips(){
   const names=new Map();
   rides.forEach(r=>{const h=(r.horse||'').trim();if(h)names.set(h.toLowerCase(),h)});
   $('horses').innerHTML=[...names.values()].map(h=>`<option value="${esc(h)}">`).join('');
-  const box=$('horseChips');
-  if(names.size<1){box.innerHTML='';return}
-  box.innerHTML=`<button class="chip" data-h="" aria-pressed="${!horseFilter}">All horses</button>`+[...names].map(([k,h])=>`<button class="chip" data-h="${esc(k)}" aria-pressed="${horseFilter===k}">${esc(h)}</button>`).join('');
+  $('horseChips').innerHTML=names.size?`<button class="chip" data-h="" aria-pressed="${!horseFilter}">All horses</button>`+[...names].map(([k,h])=>`<button class="chip" data-h="${esc(k)}" aria-pressed="${horseFilter===k}">${esc(h)}</button>`).join(''):'';
 }
-
 const emptyArt=`<svg viewBox="0 0 120 80" aria-hidden="true"><path d="M20 70 C20 30 40 12 60 12 C80 12 100 30 100 70" fill="none" stroke="var(--brown)" stroke-width="12" stroke-linecap="round"/><g fill="var(--bg)"><circle cx="22" cy="58" r="2.5"/><circle cx="26" cy="38" r="2.5"/><circle cx="38" cy="22" r="2.5"/><circle cx="82" cy="22" r="2.5"/><circle cx="94" cy="38" r="2.5"/><circle cx="98" cy="58" r="2.5"/></g></svg>`;
+const gIcon=`<svg width="20" height="20" viewBox="0 0 24 24" aria-hidden="true"><path fill="#4285F4" d="M23.5 12.3c0-.8-.1-1.6-.2-2.3H12v4.4h6.5a5.6 5.6 0 0 1-2.4 3.6v3h3.9c2.3-2.1 3.5-5.2 3.5-8.7z"/><path fill="#34A853" d="M12 24c3.2 0 6-1.1 7.9-2.9l-3.9-3c-1.1.7-2.4 1.2-4 1.2-3.1 0-5.7-2.1-6.7-4.9h-4v3.1A12 12 0 0 0 12 24z"/><path fill="#FBBC05" d="M5.3 14.4a7.2 7.2 0 0 1 0-4.7V6.6h-4a12 12 0 0 0 0 10.8z"/><path fill="#EA4335" d="M12 4.8c1.8 0 3.3.6 4.6 1.8l3.4-3.4A12 12 0 0 0 1.3 6.6l4 3.1C6.3 6.9 8.9 4.8 12 4.8z"/></svg>`;
 
 function renderList(){
   const box=$('list');
-  if(!loaded){box.innerHTML=`<p class="empty" id="loadMsg">Opening your journal…</p>`;return}
-  if(!db&&!IN_CLAUDE){box.innerHTML=`<div class="empty">${emptyArt}<b>Your journal lives on Claude</b>Rides, photos and videos are saved at the Tillifur journal link.<div style="margin-top:16px"><a class="btn primary" href="${JOURNAL}" style="display:inline-flex;align-items:center;text-decoration:none">Open the journal</a></div></div>`;return}
-  if(!db){box.innerHTML=`<div class="empty">${emptyArt}<b>Sign in to see the journal</b>Open Tillifur while signed in to Claude to see and save rides.</div>`;return}
+  if(!configured){box.innerHTML=`<div class="empty">${emptyArt}<b>Almost ready</b>Tillifur needs its Google sign-in ID before it can save to Google Drive.</div>`;return}
+  if(state==='start'||state==='loading'){box.innerHTML=`<p class="empty">Opening your journal…</p>`;return}
+  if(state==='need'){
+    const back=store.get('granted');
+    box.innerHTML=`<div class="empty">${emptyArt}<b>${back?'Welcome back':'Keep every ride in your Google Drive'}</b>${back?'Tap below to open your journal.':'Your notes, photos and videos are saved in a Tillifur folder in your own Google Drive.'}
+<div style="margin-top:18px"><button class="btn gbtn" type="button" id="connectBtn">${gIcon}${back?'Open my journal':'Continue with Google'}</button></div></div>`;
+    $('connectBtn').onclick=connect;return;
+  }
+  if(state==='error'){box.innerHTML=`<div class="empty">${emptyArt}<b>Couldn't reach Google Drive</b>Check your connection, then try again.<div style="margin-top:18px"><button class="btn primary" type="button" id="retryBtn">Try again</button></div></div>`;$('retryBtn').onclick=()=>valid()?start():connect();return}
   const list=sorted().filter(matches);
   if(!rides.size){box.innerHTML=`<div class="empty">${emptyArt}<b>No rides yet</b>Tap <strong>Log a ride</strong> after your next ride to save your notes, photos and videos.</div>`;return}
   if(!list.length){box.innerHTML=`<p class="empty">No rides match that search.</p>`;return}
@@ -392,52 +531,48 @@ ${r.title?`<h3>${esc(r.title)}</h3>`:''}${r.notes?`<p>${esc(r.notes)}</p>`:''}
 ${shown.length?`<div class="strip">${shown.map((m,i)=>i===3&&media.length>4?`<div class="th">${thumbOf(m)}<span class="more">+${media.length-3}</span></div>`:tile(m)).join('')}</div>`:''}
 </div></button>`;
   }
-  box.innerHTML=html;
+  box.innerHTML=html;hydrate(box);
 }
-
-function allMedia(){
-  const out=[];
-  for(const r of sorted().filter(matches))(r.media||[]).forEach((m,i)=>out.push({m,r,i}));
-  return out;
-}
+function allMedia(){const out=[];for(const r of sorted().filter(matches))(r.media||[]).forEach(m=>out.push({m,r}));return out}
 function renderMedia(){
   const box=$('mgrid');
+  if(state!=='ready'){box.innerHTML='';return}
   const items=allMedia().filter(x=>mediaFilter==='all'||x.m.kind===mediaFilter);
   if(!items.length){box.innerHTML=`<p class="empty">${rides.size?'No '+(mediaFilter==='all'?'photos or videos':mediaFilter+'s')+' here yet.':'Photos and videos you add to rides show up here.'}</p>`;return}
   box.innerHTML=`<p class="note">${items.length} item${items.length===1?'':'s'}</p><div class="grid">${items.map((x,k)=>`<button data-k="${k}" aria-label="${x.m.kind} from ${esc(longD(x.r.date))}">${tile(x.m)}</button>`).join('')}</div>`;
-  box._items=items;
+  box._items=items;hydrate(box);
 }
-
 function render(){
   renderStats();renderChips();
-  if(view==='journal')renderList();else renderMedia();
+  const showMedia=view==='media'&&state==='ready';
+  $('v-journal').hidden=showMedia;$('v-media').hidden=!showMedia;
+  if(showMedia)renderMedia();else renderList();
   if(detailId&&$('detail').open)renderDetail();
+  $('bgBtn').hidden=state!=='ready';
 }
 
 /* ---------- views & hash ---------- */
 function route(){
   const h=location.hash.slice(1);
-  if(h.startsWith('ride-')){const id=h.slice(5);if(rides.has(id))openDetail(id,true);else if(loaded)location.hash='journal';return}
+  if(h.startsWith('ride-')){const id=h.slice(5);if(rides.has(id))openDetail(id,true);else if(state==='ready')location.hash='journal';return}
   view=h==='media'?'media':'journal';
-  $('v-journal').hidden=view!=='journal';$('v-media').hidden=view!=='media';
   $('tab-journal').setAttribute('aria-current',view==='journal'?'page':'false');
   $('tab-media').setAttribute('aria-current',view==='media'?'page':'false');
   if($('detail').open)$('detail').close();
   render();
 }
 addEventListener('hashchange',route);
-
 $('q').addEventListener('input',render);
 $('horseChips').addEventListener('click',e=>{const b=e.target.closest('[data-h]');if(!b)return;horseFilter=b.dataset.h;render()});
 $('mediaChips').addEventListener('click',e=>{const b=e.target.closest('[data-m]');if(!b)return;mediaFilter=b.dataset.m;[...$('mediaChips').children].forEach(c=>c.setAttribute('aria-pressed',c===b));renderMedia()});
 $('list').addEventListener('click',e=>{const b=e.target.closest('.ride');if(b)location.hash='ride-'+b.dataset.id});
-$('mgrid').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)return;const items=$('mgrid')._items;openViewer(items.map(x=>({m:x.m,r:x.r})),+b.dataset.k)});
+$('mgrid').addEventListener('click',e=>{const b=e.target.closest('[data-k]');if(!b)return;openViewer($('mgrid')._items,+b.dataset.k)});
 
 /* ---------- ride form ---------- */
 function setRadio(name,val){document.querySelectorAll(`input[name=${name}]`).forEach(i=>i.checked=String(i.value)===String(val))}
 function radioVal(name){return document.querySelector(`input[name=${name}]:checked`)?.value||''}
 function openForm(id){
-  if(!db){toast('Sign in to Claude to log rides.');return}
+  if(state!=='ready'){if(configured)connect();return}
   $('formErr').hidden=true;
   if(id){
     const r=rides.get(id);if(!r)return;
@@ -450,23 +585,19 @@ function openForm(id){
     editId=null;$('sheetTitle').textContent='Log a ride';$('saveBtn').textContent='Save ride';
     if(!$('f-date').value)$('f-date').value=today();
     if(!$('f-horse').value){const last=sorted()[0];if(last?.horse)$('f-horse').value=last.horse}
-    $('formMedia').hidden=!assets;
+    $('formMedia').hidden=false;
   }
-  renderFileList();
-  $('sheet').showModal();
+  renderFileList();$('sheet').showModal();
 }
-function closeForm(){$('sheet').close()}
-$('logBtn').addEventListener('click',()=>{if(!db&&!IN_CLAUDE){location.href=JOURNAL;return}openForm(null)});
+const closeForm=()=>$('sheet').close();
+$('logBtn').addEventListener('click',()=>openForm(null));
 $('sheetClose').addEventListener('click',closeForm);
 $('cancelBtn').addEventListener('click',closeForm);
-
+const okFile=f=>/^(image|video)\//.test(f.type)||/\.(mov|mp4|m4v|heic|heif|jpe?g|png|gif|webp)$/i.test(f.name);
 function renderFileList(){
-  const files=pendingFiles;
-  $('fileList').innerHTML=files.map((f,i)=>`<li><span>${f.type.startsWith('video')?'Video':'Photo'} · ${esc(f.name)}</span><span>${mb(f.size)} <button type="button" class="x" style="width:30px;height:30px;font-size:16px" data-rm="${i}" aria-label="Remove ${esc(f.name)}">×</button></span></li>`).join('');
-  const big=files.filter(f=>f.type.startsWith('video')&&f.size>MAX).length;
-  if(big)$('fileList').insertAdjacentHTML('beforeend',`<li style="display:block;color:var(--muted)">${big} video${big>1?'s are':' is'} over 32 MB, so Tillifur will shrink ${big>1?'them':'it'} to fit. That takes about as long as the clip itself; keep this screen open.</li>`);
+  $('fileList').innerHTML=pendingFiles.map((f,i)=>`<li><span>${isVideo(f)?'Video':'Photo'} · ${esc(f.name)}</span><span>${mb(f.size)} <button type="button" class="x" style="width:30px;height:30px;font-size:16px" data-rm="${i}" aria-label="Remove ${esc(f.name)}">×</button></span></li>`).join('');
 }
-$('f-files').addEventListener('change',e=>{pendingFiles.push(...[...e.target.files].filter(f=>/^(image|video)\//.test(f.type)||/\.(mov|mp4|heic|jpe?g|png)$/i.test(f.name)));e.target.value='';renderFileList()});
+$('f-files').addEventListener('change',e=>{pendingFiles.push(...[...e.target.files].filter(okFile));e.target.value='';renderFileList()});
 $('fileList').addEventListener('click',e=>{const b=e.target.closest('[data-rm]');if(b){pendingFiles.splice(+b.dataset.rm,1);renderFileList()}});
 
 $('form').addEventListener('submit',async e=>{
@@ -477,28 +608,22 @@ $('form').addEventListener('submit',async e=>{
   const body={id,date,minutes:Math.max(0,Math.min(600,parseInt($('f-dur').value,10)||0)),horse:$('f-horse').value.trim(),
     type:radioVal('type'),feel:+radioVal('feel')||0,title:$('f-title').value.trim(),notes:$('f-notes').value.trim(),next:$('f-next').value.trim(),
     media:old.media||[],createdAt:old.createdAt||Date.now(),updatedAt:Date.now()};
-  const files=editId?[]:pendingFiles.slice();
-  if(files.length)prepareGesture(files);
+  const files=editId?[]:pendingFiles.slice(),wasEdit=!!editId;
   $('saveBtn').disabled=true;
-  const saving=chain(id,()=>db.doc('rides/'+id).set(body));
+  rides.set(id,body);
   try{
-    await saving;
-    rides.set(id,body);
-    pendingFiles=[];$('form').reset();$('f-date').value=today();
-    const wasEdit=!!editId;editId=null;
+    await saveJournal();
+    pendingFiles=[];$('form').reset();$('f-date').value=today();editId=null;
     closeForm();render();
     if(files.length)enqueue(id,files);
     toast(wasEdit?'Ride updated':'Ride saved');
     if(wasEdit&&detailId===id)renderDetail();
   }catch(err){
-    $('formErr').textContent=err?.code==='invalid_argument'?'You can view this journal but not change it. Ask the owner to make you an Editor.':err?.code==='quota_exceeded'?'The journal is full. Delete some old rides to make room.':'Could not save. Check your connection and try again.';
+    if(old.id)rides.set(id,old);else rides.delete(id);
+    $('formErr').textContent=err?.code==='auth'?'Your Google sign-in expired. Tap Reconnect at the top, then save again.':err?.code==='full'?'Your Google Drive is full. Free up space or add storage, then try again.':'Could not save. Check your connection and try again.';
     $('formErr').hidden=false;
   }finally{$('saveBtn').disabled=false}
 });
-
-/* serialize writes per ride */
-const chains={};
-function chain(id,fn){const p=(chains[id]||Promise.resolve()).catch(()=>{}).then(fn);chains[id]=p;return p}
 
 /* ---------- detail ---------- */
 function openDetail(id,fromHash){
@@ -507,7 +632,7 @@ function openDetail(id,fromHash){
   if(!$('detail').open)$('detail').showModal();
   if(!fromHash)location.hash='ride-'+id;
 }
-function closeDetail(){$('detail').close()}
+const closeDetail=()=>$('detail').close();
 $('detail').addEventListener('close',()=>{detailId=null;if(location.hash.startsWith('#ride-'))history.replaceState(null,'','#'+view)});
 $('detailClose').addEventListener('click',closeDetail);
 
@@ -517,46 +642,43 @@ function renderDetail(){
   $('dTitle').textContent=longD(r.date);
   const media=r.media||[];
   const pills=[r.horse,r.type,r.minutes?r.minutes+' minutes':''].filter(Boolean).map(t=>`<span class="pill">${esc(t)}</span>`).join('')+(r.feel?`<span class="pill feel">Felt ${FEELS[r.feel-1].toLowerCase()}</span>`:'');
-  const inQueue=queue.filter(q=>q.rideId===r.id&&q.state!=='done'&&q.state!=='failed').length;
+  const inQueue=queue.filter(q=>q.rideId===r.id&&(q.state==='waiting'||q.state==='working')).length;
   $('dBody').innerHTML=`<div class="dl">${pills}</div>
 ${r.title?`<h3>${esc(r.title)}</h3>`:''}
 ${r.notes?`<p class="txt">${esc(r.notes)}</p>`:'<p class="note">No notes for this ride.</p>'}
 ${r.next?`<span class="lab">Work on next time</span><p class="txt">${esc(r.next)}</p>`:''}
-<span class="lab">${media.length?media.length+' photo'+(media.length===1?'':'s')+' and video'+(media.length===1?'':'s'):'Photos and videos'}${inQueue?` · ${inQueue} uploading`:''}</span>
-${media.length?`<div class="mgrid">${media.map((m,i)=>`<div class="cell"><button type="button" data-i="${i}" aria-label="Open ${m.kind} ${i+1}">${tile(m)}</button>${manage?`<button type="button" class="rm" data-del="${i}" aria-label="Delete ${m.kind} ${i+1}">×</button>`:''}</div>`).join('')}</div>`:''}
-${assets?`<div style="margin-top:12px"><label class="drop" for="d-files"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg>Add photos and videos</label><input id="d-files" type="file" accept="image/*,video/*" multiple hidden>
-${detailFiles.length?`<ul class="files">${detailFiles.map(f=>`<li><span>${esc(f.name)}</span><span>${mb(f.size)}</span></li>`).join('')}</ul><div class="row" style="margin-top:10px"><button class="btn primary" type="button" id="dUpload">Upload ${detailFiles.length} file${detailFiles.length===1?'':'s'}</button><button class="btn" type="button" id="dClear">Clear</button></div>`:''}</div>`:''}
+<span class="lab">${media.length?media.length+(media.length===1?' photo or video':' photos and videos'):'Photos and videos'}${inQueue?` · ${inQueue} uploading`:''}</span>
+${media.length?`<div class="mgrid">${media.map((m,i)=>`<div class="cell"><button type="button" data-i="${i}" aria-label="Open ${m.kind} ${i+1}">${tile(m)}</button>${manage?`<button type="button" class="rm" data-del="${i}" aria-label="Remove ${m.kind} ${i+1}">×</button>`:''}</div>`).join('')}</div>`:''}
+<div style="margin-top:12px"><label class="drop" for="d-files"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><path d="M12 16V4M6 10l6-6 6 6M4 20h16"/></svg>Add photos and videos</label><input id="d-files" type="file" accept="image/*,video/*" multiple hidden></div>
 <div class="row" style="margin-top:22px">
 <button class="btn" type="button" id="dEdit">Edit ride</button>
-${media.length&&assets?`<button class="btn" type="button" id="dManage">${manage?'Done removing':'Remove media'}</button>`:''}
+${media.length?`<button class="btn" type="button" id="dManage">${manage?'Done removing':'Remove media'}</button>`:''}
 <button class="btn danger" type="button" id="dDelete">Delete ride</button>
 </div>`;
+  hydrate($('dBody'));
 }
-$('dBody').addEventListener('change',e=>{if(e.target.id==='d-files'){detailFiles.push(...e.target.files);renderDetail()}});
+$('dBody').addEventListener('change',e=>{if(e.target.id==='d-files'){const f=[...e.target.files].filter(okFile);e.target.value='';if(f.length&&detailId){enqueue(detailId,f);renderDetail()}}});
 $('dBody').addEventListener('click',async e=>{
   const t=e.target.closest('button');if(!t)return;
   const r=rides.get(detailId);if(!r)return;
   if(t.dataset.i!=null){openViewer((r.media||[]).map(m=>({m,r})),+t.dataset.i);return}
   if(t.dataset.del!=null){
     const m=r.media[+t.dataset.del];
-    if(!await ask('Delete this '+m.kind+'?','It will be removed from this ride for good.'))return;
-    const media=r.media.filter(x=>x.id!==m.id);
-    try{await chain(r.id,()=>db.doc('rides/'+r.id).update({media,updatedAt:Date.now()}));rides.set(r.id,{...r,media});removeAssets([m]);render()}catch{toast('Could not delete. Try again.')}
+    if(!await ask('Remove this '+m.kind+'?','It moves to the trash in Google Drive, where it stays for 30 days.'))return;
+    const prev=r.media;r.media=r.media.filter(x=>x.id!==m.id);
+    try{await saveJournal();trash(m.id);trash(m.thumb);render()}catch{r.media=prev;toast('Could not remove it. Try again.')}
     return;
   }
-  if(t.id==='dUpload'){const f=detailFiles.slice();detailFiles=[];prepareGesture(f);enqueue(r.id,f);renderDetail();return}
-  if(t.id==='dClear'){detailFiles=[];renderDetail();return}
   if(t.id==='dEdit'){openForm(r.id);return}
   if(t.id==='dManage'){manage=!manage;renderDetail();return}
   if(t.id==='dDelete'){
     const n=(r.media||[]).length;
-    if(!await ask('Delete this ride?',`The notes${n?' and '+n+' photo'+(n===1?'':'s')+'/video'+(n===1?'':'s'):''} from ${longD(r.date)} will be gone for good.`))return;
-    try{await chain(r.id,()=>db.doc('rides/'+r.id).delete());rides.delete(r.id);removeAssets(r.media||[]);closeDetail();render();toast('Ride deleted')}catch{toast('Could not delete. Try again.')}
+    if(!await ask('Delete this ride?',`The notes from ${longD(r.date)} will be deleted${n?', and its '+n+(n===1?' photo or video moves':' photos and videos move')+' to the trash in Google Drive for 30 days':''}.`))return;
+    rides.delete(r.id);
+    try{await saveJournal();(r.media||[]).forEach(m=>{trash(m.id);trash(m.thumb)});closeDetail();render();toast('Ride deleted')}catch{rides.set(r.id,r);toast('Could not delete. Try again.')}
   }
 });
-function removeAssets(list){if(!assets)return;list.forEach(m=>[m.id,m.thumb,m.poster].filter(Boolean).forEach(a=>assets.delete(a).catch(()=>{})));setTimeout(refreshUsage,1500)}
 
-/* confirm */
 function ask(title,text){
   return new Promise(res=>{
     $('cTitle').textContent=title;$('cText').textContent=text;
@@ -570,7 +692,8 @@ function ask(title,text){
 let vItems=[],vIdx=0;
 function openViewer(items,idx){
   vItems=items;
-  $('vTrack').innerHTML=items.map(({m})=>`<div class="slide">${m.kind==='video'?`<video src="${src(m.id)}" controls playsinline preload="metadata"${m.poster?` poster="${src(m.poster)}"`:''}></video>`:`<img src="${src(m.id)}" alt="">`}</div>`).join('');
+  $('vTrack').innerHTML=items.map(({m})=>`<div class="slide">${m.kind==='video'?`<video ${msrc(m.id,m.mime,m.size)} controls playsinline preload="metadata"${m.thumb&&swOn?` poster="${mq(m.thumb,'image/jpeg',0,1)}"`:''}></video>`:`<img ${msrc(m.id,m.mime,m.size)} alt="">`}</div>`).join('');
+  hydrate($('vTrack'));
   $('vRide').hidden=!!detailId;
   $('viewer').showModal();
   requestAnimationFrame(()=>{$('vTrack').scrollLeft=idx*$('vTrack').clientWidth;setIdx(idx)});
@@ -580,7 +703,7 @@ function setIdx(i){
   const it=vItems[vIdx];if(!it)return;
   $('vCount').textContent=(vIdx+1)+' of '+vItems.length;
   $('vCap').textContent=[longD(it.r.date),it.r.horse].filter(Boolean).join(' · ');
-  [...$('vTrack').querySelectorAll('video')].forEach((v,k)=>{if(v.closest('.slide')!==$('vTrack').children[vIdx])v.pause()});
+  $('vTrack').querySelectorAll('video').forEach(v=>{if(v.closest('.slide')!==$('vTrack').children[vIdx])v.pause()});
 }
 const go=d=>{const i=Math.max(0,Math.min(vItems.length-1,vIdx+d));$('vTrack').children[i]?.scrollIntoView({behavior:'smooth',inline:'center',block:'nearest'});setIdx(i)};
 let st;$('vTrack').addEventListener('scroll',()=>{clearTimeout(st);st=setTimeout(()=>setIdx(Math.round($('vTrack').scrollLeft/$('vTrack').clientWidth)),80)});
@@ -591,74 +714,47 @@ $('vRide').addEventListener('click',()=>{const r=vItems[vIdx]?.r;$('viewer').clo
 $('viewer').addEventListener('keydown',e=>{if(e.key==='ArrowLeft'){e.preventDefault();go(-1)}if(e.key==='ArrowRight'){e.preventDefault();go(1)}});
 
 /* ---------- uploads ---------- */
-const queue=[];let working=false,ac=null;
+const queue=[];let working=false;
 const isVideo=f=>f.type.startsWith('video/')||/\.(mov|mp4|m4v|webm)$/i.test(f.name);
-
-/* runs inside the tap: unlock video elements and audio so long clips can be shrunk with sound */
-function prepareGesture(files){
-  const big=files.filter(f=>isVideo(f)&&f.size>MAX);
-  if(!big.length)return;
-  try{ac=ac||new (window.AudioContext||window.webkitAudioContext)();ac.resume()}catch{ac=null}
-  for(const f of big){
-    const v=document.createElement('video');v.playsInline=true;v.preload='auto';v.src=URL.createObjectURL(f);
-    let dest=null;
-    try{if(ac){const s=ac.createMediaElementSource(v);dest=ac.createMediaStreamDestination();s.connect(dest)}}catch{dest=null}
-    if(!dest)v.muted=true;
-    const p=v.play();if(p)p.then(()=>v.pause()).catch(()=>{});
-    f._v=v;f._dest=dest;
-  }
-}
-
-function enqueue(rideId,files){
-  if(!assets){toast('Only editors can add photos and videos.');return}
-  files.forEach(f=>queue.push({rideId,file:f,state:'waiting',pct:0,msg:''}));
-  drawTray();work();
-}
+function enqueue(rideId,files){files.forEach(f=>queue.push({rideId,file:f,state:'waiting',pct:0,msg:''}));drawTray();work()}
 async function work(){
   if(working)return;working=true;
   let q;
   while((q=queue.find(x=>x.state==='waiting'))){
+    if(!valid()){needAuth();break}
     q.state='working';drawTray();
     try{
       const item=isVideo(q.file)?await doVideo(q):await doPhoto(q);
-      await chain(q.rideId,async()=>{
-        const snap=await db.doc('rides/'+q.rideId).get();
-        if(!snap.exists)throw {code:'gone'};
-        const cur=snap.data();const media=[...(cur.media||[]),item];
-        await db.doc('rides/'+q.rideId).update({media,updatedAt:Date.now()});
-        rides.set(q.rideId,{...cur,media});
-      });
+      const r=rides.get(q.rideId);
+      if(!r){trash(item.id);trash(item.thumb);throw {code:'gone'}}
+      r.media=[...(r.media||[]),item];r.updatedAt=Date.now();
+      await saveJournal();
       q.state='done';render();
-    }catch(err){q.state='failed';q.msg=errText(err)}
-    if(q.file._v){URL.revokeObjectURL(q.file._v.src);q.file._v.removeAttribute('src')}
+    }catch(err){
+      if(err?.code==='auth'){q.state='waiting';q.pct=0;break}
+      q.state='failed';q.msg=errText(err);
+    }
     drawTray();
   }
   working=false;refreshUsage();drawTray();
 }
 function errText(e){
-  const c=e?.code;
-  if(c==='too_large')return 'is too big even after shrinking. Trim it in Photos (Edit, then drag the ends) and add it again.';
-  if(c==='unsupported_type')return e.message||'is a file type Tillifur cannot store.';
-  if(c==='quota_or_state')return 'did not fit: the journal storage is full.';
-  if(c==='gone')return 'was skipped because its ride was deleted.';
-  if(c==='noshrink')return 'is over 32 MB and this browser cannot shrink it. Trim it in Photos and add it again.';
-  return 'did not upload. Check your connection and try again.';
+  if(e?.code==='full')return 'did not fit: Google Drive is full.';
+  if(e?.code==='gone')return 'was skipped because its ride was deleted.';
+  return 'did not upload. Check your connection and add it again.';
 }
 function drawTray(){
-  const active=queue.filter(q=>q.state==='waiting'||q.state==='working');
-  const failed=queue.filter(q=>q.state==='failed');
+  const active=queue.filter(q=>q.state==='waiting'||q.state==='working'),failed=queue.filter(q=>q.state==='failed');
   if(!active.length&&!failed.length){$('tray').hidden=true;queue.length=0;return}
   $('tray').hidden=false;
-  const cur=queue.find(q=>q.state==='working');
-  const total=queue.length,doneN=queue.filter(q=>q.state==='done').length;
-  $('trayBox').innerHTML=active.length?`<div><strong>Uploading ${Math.min(doneN+1,total)} of ${total}</strong>${cur?' · '+esc(cur.msg||cur.file.name):''}</div><div class="bar2"><div style="width:${Math.round(((doneN+(cur?cur.pct:0))/total)*100)}%"></div></div><div style="opacity:.75;margin-top:6px">Keep this screen open until it finishes.</div>`
-    :`<div><strong>Upload finished</strong></div>`;
+  const cur=queue.find(q=>q.state==='working'),total=queue.length,doneN=queue.filter(q=>q.state==='done').length;
+  $('trayBox').innerHTML=active.length?`<div><strong>${cur?'Uploading':'Waiting to upload'} ${Math.min(doneN+1,total)} of ${total}</strong>${cur?' · '+esc(cur.msg||cur.file.name):''}</div><div class="bar2"><div style="width:${Math.round(((doneN+(cur?cur.pct:0))/total)*100)}%"></div></div><div style="opacity:.75;margin-top:6px">${cur?'Keep this screen open until it finishes.':'Reconnect to Google to keep going.'}</div>`:`<div><strong>Upload finished</strong></div>`;
   if(failed.length)$('trayBox').insertAdjacentHTML('beforeend',failed.map(f=>`<div class="bad">${esc(f.file.name)} ${esc(f.msg)}</div>`).join('')+(active.length?'':'<button type="button" id="trayOk">Dismiss</button>'));
   const ok=$('trayOk');if(ok)ok.onclick=()=>{queue.length=0;drawTray()};
 }
-addEventListener('beforeunload',e=>{if(queue.some(q=>q.state==='waiting'||q.state==='working')){e.preventDefault();e.returnValue=''}});
-
-function setProg(q,pct,msg){q.pct=pct;if(msg)q.msg=msg;drawTray()}
+addEventListener('beforeunload',e=>{if(queue.some(q=>q.state==='waiting'||q.state==='working')||dirty){e.preventDefault();e.returnValue=''}});
+let lastDraw=0;
+function setProg(q,pct,msg){q.pct=pct;if(msg)q.msg=msg;const n=Date.now();if(n-lastDraw>250||pct>=1){lastDraw=n;drawTray()}}
 
 function loadImage(blob){return new Promise((res,rej)=>{const u=URL.createObjectURL(blob),i=new Image();i.onload=()=>res({i,u});i.onerror=()=>{URL.revokeObjectURL(u);rej(new Error('decode'))};i.src=u})}
 function toJpeg(el,w,h,max,q){
@@ -667,23 +763,24 @@ function toJpeg(el,w,h,max,q){
   c.getContext('2d').drawImage(el,0,0,c.width,c.height);
   return new Promise(r=>c.toBlob(r,'image/jpeg',q));
 }
-async function up(blob,type){return assets.upload(blob,type?{type}:undefined)}
-
+function fileName(q,ext){
+  const r=rides.get(q.rideId)||{},n=(r.media||[]).length+queue.filter(x=>x.rideId===q.rideId&&x.state==='done').length+1;
+  return `${r.date||today()} ${(r.horse||'Ride').replace(/[\\/:*?"<>|]+/g,'').slice(0,40)} ${String(n).padStart(2,'0')}.${ext}`;
+}
 async function doPhoto(q){
-  const f=q.file;setProg(q,.1,'Preparing photo');
-  let full,thumb,w=0,h=0;
+  const f=q.file;setProg(q,.02,'Preparing photo');
+  let full=f,mime=f.type,thumb=null,w=0,h=0;
   try{
     const {i,u}=await loadImage(f);w=i.naturalWidth;h=i.naturalHeight;
-    full=f.type==='image/gif'?f:await toJpeg(i,w,h,2560,.86);
+    if(!/^image\/(jpeg|png|gif|webp)$/.test(f.type)){full=await toJpeg(i,w,h,4096,.9);mime='image/jpeg'}
     thumb=await toJpeg(i,w,h,480,.75);URL.revokeObjectURL(u);
-  }catch{full=f}
-  setProg(q,.4,'Uploading photo');
-  const a=await up(full,full===f&&/^image\/(png|jpeg|gif|webp)$/.test(f.type)?f.type:'image/jpeg');
-  let t=null;if(thumb){try{t=(await up(thumb,'image/jpeg')).id}catch{}}
+  }catch{if(!mime)mime='image/jpeg'}
+  const ext=mime==='image/png'?'png':mime==='image/gif'?'gif':mime==='image/webp'?'webp':'jpg';
+  const a=await upload(full,fileName(q,ext),mime,folderId,p=>setProg(q,.05+.85*p,'Uploading photo '+Math.round(p*100)+'%'));
+  let t=null;if(thumb){try{t=(await upload(thumb,'thumb '+a.id+'.jpg','image/jpeg',thumbsId)).id}catch{}}
   setProg(q,1);
-  return {id:a.id,kind:'photo',thumb:t,w,h,name:f.name.slice(0,120),at:Date.now()};
+  return {id:a.id,kind:'photo',thumb:t,mime,size:full.size,w,h,name:f.name.slice(0,120),at:Date.now()};
 }
-
 function videoPoster(file){
   return new Promise(res=>{
     const v=document.createElement('video'),u=URL.createObjectURL(file);let done=false;
@@ -696,129 +793,91 @@ function videoPoster(file){
     v.src=u;v.load();
   });
 }
-
 async function doVideo(q){
-  const f=q.file;setProg(q,.02,'Reading video');
+  const f=q.file;setProg(q,.01,'Reading video');
   const poster=await videoPoster(f);
-  let blob=f,type=f.type==='video/webm'?'video/webm':'video/mp4';
-  if(f.size>MAX){
-    blob=await shrink(q,poster);type=blob.type.startsWith('video/webm')?'video/webm':'video/mp4';
-    if(blob.size>MAX)throw {code:'too_large'};
-  }
-  setProg(q,f.size>MAX?.92:.3,'Uploading video ('+mb(blob.size)+')');
-  const a=await up(blob,type);
-  let p=null;if(poster?.blob){try{p=(await up(poster.blob,'image/jpeg')).id}catch{}}
+  const mime=f.type||(/\.mov$/i.test(f.name)?'video/quicktime':'video/mp4');
+  const ext=mime==='video/quicktime'?'mov':mime==='video/webm'?'webm':'mp4';
+  const a=await upload(f,fileName(q,ext),mime,folderId,p=>setProg(q,.02+.95*p,'Uploading video '+Math.round(p*100)+'% of '+mb(f.size)));
+  let t=null;if(poster?.blob){try{t=(await upload(poster.blob,'thumb '+a.id+'.jpg','image/jpeg',thumbsId)).id}catch{}}
   setProg(q,1);
-  return {id:a.id,kind:'video',poster:p,w:poster?.w||0,h:poster?.h||0,dur:poster?.dur?Math.round(poster.dur):0,name:f.name.slice(0,120),at:Date.now()};
-}
-
-async function shrink(q,info){
-  if(!window.MediaRecorder||!HTMLCanvasElement.prototype.captureStream)throw {code:'noshrink'};
-  const f=q.file;let v=f._v;
-  if(!v){v=document.createElement('video');v.muted=true;v.playsInline=true;v.src=URL.createObjectURL(f);f._v=v}
-  if(v.readyState<1)await new Promise((r,j)=>{v.addEventListener('loadedmetadata',r,{once:true});v.addEventListener('error',()=>j({code:'noshrink'}),{once:true})});
-  const W=v.videoWidth,H=v.videoHeight,dur=v.duration;
-  if(!W||!isFinite(dur))throw {code:'noshrink'};
-  const s=Math.min(1,1280/Math.max(W,H)),cw=Math.round(W*s/2)*2,ch=Math.round(H*s/2)*2;
-  const c=document.createElement('canvas');c.width=cw;c.height=ch;const ctx=c.getContext('2d');
-  const stream=c.captureStream(30);
-  if(f._dest)f._dest.stream.getAudioTracks().forEach(t=>stream.addTrack(t));
-  const vbr=Math.max(350e3,Math.min(3.5e6,Math.floor(MAX*8*.88/dur)-130e3));
-  const mime=['video/mp4;codecs=avc1.42E01E,mp4a.40.2','video/mp4;codecs=avc1','video/mp4','video/webm;codecs=vp9,opus','video/webm;codecs=vp8,opus','video/webm'].find(t=>MediaRecorder.isTypeSupported(t));
-  if(!mime)throw {code:'noshrink'};
-  const rec=new MediaRecorder(stream,{mimeType:mime,videoBitsPerSecond:vbr,audioBitsPerSecond:96000});
-  const chunks=[];rec.ondataavailable=e=>{if(e.data&&e.data.size)chunks.push(e.data)};
-  const stopped=new Promise(r=>rec.onstop=r);
-  const draw=()=>{ctx.drawImage(v,0,0,cw,ch);setProg(q,Math.min(.9,.05+.85*(v.currentTime/dur)),'Shrinking video '+Math.round(v.currentTime/dur*100)+'%');if(!v.paused&&!v.ended)(v.requestVideoFrameCallback?v.requestVideoFrameCallback(draw):requestAnimationFrame(draw))};
-  v.currentTime=0;
-  await new Promise(r=>{if(v.seeking)v.addEventListener('seeked',r,{once:true});else r()});
-  ctx.drawImage(v,0,0,cw,ch);
-  const ended=new Promise(r=>v.addEventListener('ended',r,{once:true}));
-  v.onplay=draw;
-  const resume=()=>{if(!document.hidden&&v.paused&&!v.ended)v.play().catch(()=>{})};
-  document.addEventListener('visibilitychange',resume);
-  v.onpause=()=>{if(!v.ended)setTimeout(resume,300)};
-  rec.start(1000);
-  try{await v.play()}catch{v.muted=true;try{await v.play()}catch{rec.stop();document.removeEventListener('visibilitychange',resume);throw {code:'noshrink'}}}
-  await ended;
-  v.onpause=null;document.removeEventListener('visibilitychange',resume);
-  rec.stop();await stopped;
-  stream.getTracks().forEach(t=>t.stop());
-  return new Blob(chunks,{type:mime.split(';')[0]});
+  return {id:a.id,kind:'video',thumb:t,mime,size:f.size,w:poster?.w||0,h:poster?.h||0,dur:poster?.dur?Math.round(poster.dur):0,name:f.name.slice(0,120),at:Date.now()};
 }
 
 async function refreshUsage(){
-  if(!assets)return;
-  try{const {usage:u}=await assets.list();$('foot').textContent=`Storage used: ${mb(u.bytes)} of ${mb(u.maxBytes)} · ${u.files} of ${u.maxFiles} files`}catch{}
+  if(state!=='ready')return;
+  const link=`<a href="https://drive.google.com/drive/folders/${esc(folderId)}" style="color:inherit">Open the Tillifur folder in Google Drive</a>`;
+  let used='';
+  try{const {storageQuota:s}=await api(API+'about?fields=storageQuota');if(s?.limit)used=`Google Drive: ${mb(+s.usage)} of ${mb(+s.limit)} used · `}catch{}
+  $('foot').innerHTML=used+link+` · <button type="button" id="signOut" style="background:none;border:0;padding:0;color:inherit;text-decoration:underline;font:inherit">Sign out</button>`;
+  $('signOut').onclick=()=>{try{google.accounts.oauth2.revoke(token,()=>{})}catch{}store.set('auth',null);store.set('granted',null);location.reload()};
 }
 
 /* ---------- background photo ---------- */
-let hero={};
-function applyHero(h){
-  hero=h||{};
-  const img=$('heroImg'),on=!!hero.photo;
-  img.hidden=!on;$('top').classList.toggle('photo',on);
+function applyHero(){
+  const img=$('heroImg'),on=!!hero.photo&&state==='ready';
+  $('top').classList.toggle('photo',on);
   document.querySelector('.hero>svg').style.display=on?'none':'';
-  if(on){const s=src(hero.photo);if(img.getAttribute('src')!==s)img.src=s;img.style.objectPosition='center '+(hero.pos||'center')}
-  else img.removeAttribute('src');
+  img.hidden=!on;
+  if(on){
+    if(img.dataset.id!==hero.photo){img.dataset.id=hero.photo;img.removeAttribute('src');
+      if(swOn)img.src=mq(hero.photo,'image/jpeg',hero.size||0);else{img.setAttribute('data-b',hero.photo);hydrate($('top'))}}
+    img.style.objectPosition='center '+(hero.pos||'center');
+  }
   if($('bgSheet').open)renderBgPrev();
 }
 function renderBgPrev(){
-  $('bgPrev').innerHTML=hero.photo?`<img src="${src(hero.photo)}" alt="Current background" style="object-position:center ${esc(hero.pos||'center')}">`:'The drawing is showing now. Choose a photo to put your horse up top.';
+  $('bgPrev').innerHTML=hero.photo?`<img ${msrc(hero.photo,'image/jpeg',hero.size||0)} alt="Current background" style="object-position:center ${esc(hero.pos||'center')}">`:'The drawing is showing now. Choose a photo to put your horse up top.';
+  hydrate($('bgPrev'));
   setRadio('bgpos',hero.pos||'center');
   $('bgReset').disabled=!hero.photo;
 }
 const bgStatus=t=>{$('bgStatus').textContent=t;$('bgStatus').hidden=!t};
-async function saveHero(next){await chain('settings-hero',()=>db.doc('settings/hero').set(next));applyHero(next)}
 $('bgBtn').addEventListener('click',()=>{renderBgPrev();bgStatus('');$('bgSheet').showModal()});
 $('bgClose').addEventListener('click',()=>$('bgSheet').close());
 $('bgDone').addEventListener('click',()=>$('bgSheet').close());
 $('bg-file').addEventListener('change',async e=>{
-  const f=e.target.files[0];e.target.value='';if(!f||!assets)return;
+  const f=e.target.files[0];e.target.value='';if(!f)return;
   bgStatus('Uploading photo…');$('bgReset').disabled=true;
+  const prev={...hero};
   try{
-    let blob=f,type=/^image\/(png|jpeg|webp)$/.test(f.type)?f.type:'image/jpeg';
-    try{const {i,u}=await loadImage(f);blob=await toJpeg(i,i.naturalWidth,i.naturalHeight,2400,.86);type='image/jpeg';URL.revokeObjectURL(u)}catch{}
-    const a=await up(blob,type),old=hero.photo;
-    await saveHero({photo:a.id,pos:radioVal('bgpos')||'center',updatedAt:Date.now()});
-    if(old)assets.delete(old).catch(()=>{});
+    let blob=f;
+    try{const {i,u}=await loadImage(f);blob=await toJpeg(i,i.naturalWidth,i.naturalHeight,2400,.86);URL.revokeObjectURL(u)}catch{}
+    const a=await upload(blob,'Background.jpg','image/jpeg',folderId);
+    hero={photo:a.id,size:blob.size,pos:radioVal('bgpos')||'center'};
+    await saveJournal();applyHero();
+    if(prev.photo)trash(prev.photo);
     bgStatus('Background updated.');
-  }catch(err){bgStatus(err?.code==='invalid_argument'?'Only editors can change the background.':'Could not upload that photo. Try another one.')}
+  }catch(err){hero=prev;bgStatus(err?.code==='full'?'Google Drive is full.':'Could not upload that photo. Try another one.')}
   renderBgPrev();
 });
 $('bgPos').addEventListener('change',async()=>{
   if(!hero.photo)return;
-  try{await saveHero({...hero,pos:radioVal('bgpos'),updatedAt:Date.now()})}catch{bgStatus('Could not save that change.')}
+  hero={...hero,pos:radioVal('bgpos')};applyHero();
+  try{await saveJournal()}catch{bgStatus('Could not save that change.')}
 });
 $('bgReset').addEventListener('click',async()=>{
   const old=hero.photo;if(!old)return;
-  try{await saveHero({photo:null,pos:'center',updatedAt:Date.now()});assets?.delete(old).catch(()=>{});bgStatus('Back to the drawing.')}catch{bgStatus('Could not save that change.')}
+  hero={};
+  try{await saveJournal();applyHero();trash(old);bgStatus('Back to the drawing.')}catch{hero={photo:old};bgStatus('Could not save that change.')}
 });
 
-/* export */
-addEventListener('claude:export',e=>e.detail.setRows('#list',sorted().map(r=>({Date:r.date,Horse:r.horse||'',Type:r.type||'',Minutes:r.minutes||'',Felt:r.feel?FEELS[r.feel-1]:'',Headline:r.title||'',Notes:r.notes||'','Work on next':r.next||'',Photos:(r.media||[]).filter(m=>m.kind==='photo').length,Videos:(r.media||[]).filter(m=>m.kind==='video').length}))));
-
-/* ---------- boot ---------- */
-render();
-const timer=setTimeout(()=>{if(!loaded){const m=$('loadMsg');if(m)m.textContent='Still connecting… your rides will appear as soon as the journal is reachable.'}},10000);
-(async()=>{
-  try{db=await window.claude?.use?.('db')}catch{db=null}
-  if(!db){clearTimeout(timer);loaded=true;route();return}
-  try{assets=await window.claude.use('assets')}catch{assets=null}
-  $('formMedia').hidden=!assets;
-  $('bgBtn').hidden=!assets;
-  db.doc('settings/hero').onSnapshot(s=>applyHero(s.exists?s.data():{}),()=>{});
-  db.collection('rides').onSnapshot(snap=>{
-    const next=new Map();snap.docs.forEach(d=>{const x=d.data();if(x)next.set(d.id,{...x,id:d.id})});
-    rides=next;
-    if(!snap.metadata.fromCache){loaded=true;clearTimeout(timer)}
-    else if(snap.size)loaded=true;
-    route();
-  },()=>{loaded=true;clearTimeout(timer);route();toast('Could not reach the journal right now.')});
-  refreshUsage();
-})();
+/* ---------- start ---------- */
+async function start(){
+  state='loading';render();
+  try{
+    swOn=await swReady;tellSW();
+    folderId=await folder('Tillifur');
+    await loadJournal();
+    thumbsId=await folder('Thumbnails',folderId);
+    state='ready';
+  }catch(e){if(e?.code==='auth'){state='need'}else{state='error'}}
+  applyHero();route();refreshUsage();
+}
+if(!configured){state='need';render()}
+else if(valid())start();
+else{state='need';route()}
 }
 </script>
-<script type="module">const h=self.claude?.hot,$=i=>document.getElementById(i),v=e=>/checkbox|radio/.test(e.type)?e.checked:e.value,was={},t={},L=new Promise(r=>addEventListener('DOMContentLoaded',r)).then(()=>document.querySelectorAll('#form input,#form textarea,#form select').forEach(e=>{if(/^[cr]|-o/.test(e.type)||!/[^a-z](file|select-m.*|pass(wd|words?|code|phrase|port)?|pwd|[a-z]*(secret|token)|(api|private)[\W_]*keys?|cc(n.*)?|(credit|debit)?card(n.*)?|cv[vc]|security[\W_]*(code|num.*)|ssn|iban|pin(code)?|t?otp|(account|routing)[\W_]*n(um(ber)?|o)|one-time)[^a-z]/i.test(['',e.type,e.id,e.name,e.autocomplete,e.ariaLabel,e.placeholder,e.labels?.[0]?.textContent,''].join().replace(/[A-Z]+/g,c=>' '+c)))was[e.id]=v(e)}));let n=0;for(const x of['keydown','pointerdown'])addEventListener(x,e=>e.isTrusted&&(n=0),true);addEventListener('input',e=>{t[e.target.id]=1;h?.snapshot(()=>({_:Object.keys(t).filter(i=>i in was&&$(i)).map(i=>[i,was[i],v($(i))]),n:n+1}))},true);h?.ready(async d=>{await L;if((n=d.n|0)<9)d._?.forEach(([i,a,b])=>{const e=$(i),c=e&&v(e);if(e&&was[i]===a&&c!==b)if(b===!!b)e.click();else if(e.value=b,e.value!==b)e.value=c;else for(const x of['input','change'])e.dispatchEvent(new Event(x,{bubbles:true}))})})</script>
 </body>
 </html>
